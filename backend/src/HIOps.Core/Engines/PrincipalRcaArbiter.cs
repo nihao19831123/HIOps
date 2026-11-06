@@ -39,6 +39,7 @@ namespace HIOps.Core.Engines
 
         private static readonly BizSignature[] Signatures = new BizSignature[]
         {
+            new BizSignature(@"emg|急诊|分诊|抢救|留观|绿通", "EMG", "急诊临床信息系统"),
             new BizSignature(@"pacs|dcm|影像|放射|超声|ct|mri|dicom", "PACS", "医学影像PACS系统"),
             new BizSignature(@"emr|病历|病程|病案", "EMR", "电子病历系统"),
             new BizSignature(@"lis|检验|标本|化验|血常规|生化", "LIS", "检验信息系统"),
