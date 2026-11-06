@@ -39,11 +39,11 @@ namespace HIOps.Core.Engines
 
         private static readonly BizSignature[] Signatures = new BizSignature[]
         {
-            new BizSignature(@"his|门诊|住院|医生站|挂号|收费|处方|医嘱|护士站", "HIS", "门诊住院HIS系统"),
             new BizSignature(@"pacs|dcm|影像|放射|超声|ct|mri|dicom", "PACS", "医学影像PACS系统"),
             new BizSignature(@"emr|病历|病程|病案", "EMR", "电子病历系统"),
             new BizSignature(@"lis|检验|标本|化验|血常规|生化", "LIS", "检验信息系统"),
-            new BizSignature(@"yb|医保|结算|统筹|自费", "YB", "医保结算系统")
+            new BizSignature(@"yb|医保|结算|统筹|自费", "YB", "医保结算系统"),
+            new BizSignature(@"his|门诊|住院|医生站|挂号|收费|处方|医嘱|护士站", "HIS", "门诊住院HIS系统")
         };
 
         public BizResult Resolve(string activeWindow, string activeProcess)
@@ -102,10 +102,14 @@ namespace HIOps.Core.Engines
             double metricSeverity, 
             int impactedTerminalCount)
         {
-            // 特征工程向量加权与 Sigmoid 校准
-            double logit = 1.8 * topoDepth + 1.2 * timePrecedence + 1.5 * metricSeverity + 0.4 * Math.Min(impactedTerminalCount, 10) - 2.0;
+            // 对受害终端 (topoDepth <= 0.15)，群体并发假死时受害者概率应被极大压制
+            double countWeight = (topoDepth <= 0.15 && impactedTerminalCount >= 2) 
+                ? -0.5 * Math.Min(impactedTerminalCount, 10) 
+                : 0.2 * Math.Min(impactedTerminalCount, 10);
+
+            double logit = 2.5 * (topoDepth - 0.5) + 1.5 * (timePrecedence - 0.5) + 1.5 * (metricSeverity - 0.5) + countWeight;
             double prob = 1.0 / (1.0 + Math.Exp(-logit));
-            return Math.Round(Math.Max(0.05, Math.Min(0.99, prob)), 3);
+            return Math.Round(Math.Max(0.02, Math.Min(0.99, prob)), 3);
         }
     }
 
@@ -166,7 +170,7 @@ namespace HIOps.Core.Engines
                 Category = "终端单机应用崩溃/卡死",
                 EmergencyActions = new[]
                 {
-                    "通过 HIOps 桌面小助手一键清理本地临时缓存与重置网络 DNS",
+                    "通过 HIOps 桌面运维小助手执行一键自愈与本地缓存清理",
                     "重启故障业务进程并检查显卡硬件加速设置"
                 },
                 DiagnosisCommands = new[]
