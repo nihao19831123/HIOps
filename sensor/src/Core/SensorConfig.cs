@@ -9,13 +9,15 @@ namespace HIOps.EndpointSensor.Core
         public static string AgentKey { get; set; }
         public static string AgentVersion { get; set; }
         public static int HeartbeatIntervalSeconds { get; set; }
+        public static string ProbeTargets { get; set; }
 
         static SensorConfig()
         {
             ServerUrl = "http://192.168.2.17:5080";
             AgentKey = "hiops_3a2f5033c247fb06d2c8867fee93205fe46bd416d44c1d42d9f3fc2aa2aadaae";
-            AgentVersion = "2.0.1";
+            AgentVersion = "2.1.0";
             HeartbeatIntervalSeconds = 30;
+            ProbeTargets = "Gateway:192.168.2.1:80,HIOps_API:192.168.2.17:5080,Oracle_DB:192.168.2.17:1521,Zabbix:192.168.2.18:10051";
         }
 
         public static void Init(string[] args)
@@ -31,7 +33,7 @@ namespace HIOps.EndpointSensor.Core
                 LoadFromIni(targetIni);
             }
 
-            // 2. 命令行参数覆盖 (如: HIOps.EndpointSensor.exe --server http://192.168.114.30:5080 --key <key>)
+            // 2. 命令行参数覆盖 (如: HIOps.EndpointSensor.exe --server http://192.168.2.17:5080 --key <key> --probes <probes>)
             if (args != null)
             {
                 for (int i = 0; i < args.Length; i++)
@@ -43,6 +45,10 @@ namespace HIOps.EndpointSensor.Core
                     else if (string.Equals(args[i], "--key", StringComparison.OrdinalIgnoreCase) && i + 1 < args.Length)
                     {
                         AgentKey = args[i + 1].Trim();
+                    }
+                    else if (string.Equals(args[i], "--probes", StringComparison.OrdinalIgnoreCase) && i + 1 < args.Length)
+                    {
+                        ProbeTargets = args[i + 1].Trim();
                     }
                 }
             }
@@ -80,6 +86,10 @@ namespace HIOps.EndpointSensor.Core
                             {
                                 HeartbeatIntervalSeconds = sec;
                             }
+                        }
+                        else if (k == "probetargets" || k == "probes" || k == "targets")
+                        {
+                            ProbeTargets = v;
                         }
                     }
                 }

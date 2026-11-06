@@ -13,6 +13,8 @@ namespace HIOps.EndpointSensor.Models
         public string TriggerType { get; set; } // UI_HANG, CRASH_WER, MANUAL_HOTKEY
         public int HangDurationMs { get; set; }
         public string ActiveWindowTitle { get; set; }
+        public string ActiveProcessName { get; set; }
+        public string DetectedBusinessSystem { get; set; }
         public string OcrErrorText { get; set; }
         public string StackTrace { get; set; }
         public List<ActionEntry> ActionTrail { get; set; }

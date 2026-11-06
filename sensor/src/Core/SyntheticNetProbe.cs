@@ -9,7 +9,7 @@ namespace HIOps.EndpointSensor.Core
 {
     /// <summary>
     /// 端侧合成网络微探针
-    /// 每 5 秒对核心数据库 (1521) 和业务网关 (8080) 执行轻量 TCP SYN 探测
+    /// 动态针对网关、业务 API (5080)、核心数据库 (1521) 和监控服务 (10051) 执行轻量 TCP SYN/Connect 探测
     /// </summary>
     public class SyntheticNetProbe
     {
@@ -20,12 +20,50 @@ namespace HIOps.EndpointSensor.Core
             public int Port { get; set; }
         }
 
-        private readonly List<TargetEndpoint> _targets = new List<TargetEndpoint>
+        private readonly List<TargetEndpoint> _targets = new List<TargetEndpoint>();
+
+        public SyntheticNetProbe(string probeConfig = null)
         {
-            new TargetEndpoint { Name = "ZABBIX_HTTP_80", Host = "192.168.2.18", Port = 80 },
-            new TargetEndpoint { Name = "ZABBIX_SRV_10051", Host = "192.168.2.18", Port = 10051 },
-            new TargetEndpoint { Name = "HIOPS_API_5080", Host = "192.168.2.17", Port = 5080 }
-        };
+            InitTargets(probeConfig ?? SensorConfig.ProbeTargets);
+        }
+
+        public void InitTargets(string configStr)
+        {
+            _targets.Clear();
+            if (!string.IsNullOrEmpty(configStr))
+            {
+                var items = configStr.Split(new[] { ',', ';' }, StringSplitOptions.RemoveEmptyEntries);
+                foreach (var rawItem in items)
+                {
+                    var item = rawItem.Trim();
+                    var parts = item.Split(':');
+                    if (parts.Length == 3)
+                    {
+                        int port;
+                        if (int.TryParse(parts[2], out port))
+                        {
+                            _targets.Add(new TargetEndpoint { Name = parts[0].Trim(), Host = parts[1].Trim(), Port = port });
+                        }
+                    }
+                    else if (parts.Length == 2)
+                    {
+                        int port;
+                        if (int.TryParse(parts[1], out port))
+                        {
+                            _targets.Add(new TargetEndpoint { Name = parts[0].Trim() + "_" + port, Host = parts[0].Trim(), Port = port });
+                        }
+                    }
+                }
+            }
+
+            if (_targets.Count == 0)
+            {
+                _targets.Add(new TargetEndpoint { Name = "Gateway", Host = "192.168.2.1", Port = 80 });
+                _targets.Add(new TargetEndpoint { Name = "HIOps_API", Host = "192.168.2.17", Port = 5080 });
+                _targets.Add(new TargetEndpoint { Name = "Oracle_DB", Host = "192.168.2.17", Port = 1521 });
+                _targets.Add(new TargetEndpoint { Name = "Zabbix", Host = "192.168.2.18", Port = 10051 });
+            }
+        }
 
         public async Task<List<NetProbeResult>> ProbeAllAsync(int timeoutMs = 2000)
         {

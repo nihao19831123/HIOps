@@ -4,3 +4,8 @@
 !release/*.zip
 *.dump
 scripts/*.py
+
+# Build artifacts
+[Bb]in/
+[Oo]bj/
+*.pdb
