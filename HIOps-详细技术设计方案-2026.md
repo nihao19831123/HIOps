@@ -1,12 +1,24 @@
-# HIOps 医院智能信息运维平台 — 详细技术设计方案 (LLD)
+# HIOps 医院智能信息运维平台 — 详细技术设计方案 (LLD V2.1 生产强化版)
 
-> **文档编号**: HIOps-LLD-2026-V2.0  
-> **编制日期**: 2026-10-22  
+> **文档编号**: HIOps-LLD-2026-V2.1  
+> **编制日期**: 2026-11-06 (V2.1 强化修订)  
 > **技术栈基线**:  
+> - 服务端生产地址: **`192.168.2.17:5080`** (PostgreSQL 17.5 / .NET 8 / Nginx)
 > - 客户端: **C# .NET Framework 4.8 (AnyCPU)**，原生 P/Invoke，支持 Win7 SP1 x86 ~ Win11  
 > - 服务端: **C# .NET 8 模块化单体** (HIOps.Api + 13个业务模块) + **PostgreSQL 17.5**  
+> - 决策与认知双模型: **Laya (ONNX 纯 CPU 模式, 30ms 毫秒级硬仲裁)** + **Qwen2.5/DeepSeek (生成式处方与解释)**  
 > - 前端: **Vue 3 + Vite + Element Plus + ECharts / Cytoscape**  
 > **设计目标**: 提供类图级别、线程模型级别、算法伪代码级别与接口契约级别的落地实施图纸，确保研发人员 100% 还原业务与技术设想。
+
+---
+
+> ### 📌【V2.1 本次重点修订记录 (2026-11-06)】
+> 1. **生产基准地址切换**: 全面将服务端中台目标通信地址统一修正为 **`192.168.2.17:5080`**（原 114.X 为测试过渡网段，已全面平移至内网核心运维区）。
+> 2. **消除伪根因与受害者循环治理**: 彻底废除将前台活动窗口标题写入 `RootCause` 及虚标 `0.95` 置信度的旧实现；增加 `VictimImmunityFilter`，受害终端不得被推举为根因。
+> 3. **新增【终端多业务动态上下文识别器 (BusinessContextResolver)】(§3.2)**: 针对单台临床 PC 混跑多业务现状，依据前台活动进程和窗口特征库在端侧和入库网关动态推导业务归属。
+> 4. **新增【Laya 决策模型硬仲裁器 (LayaDecisionArbiter)】(§3.3)**: 引入轻量非自回归决策模型，30~50ms 内完成多候选人校准后验概率打分，消除传统大模型幻觉与延迟。
+> 5. **新增【智能处置建议处方引擎 (ActionPlaybookGenerator)】(§3.4)**: 诊断出根因的同时自动输出【应急止血】、【排障验证】、【根本预防】三段式结构化处方。
+> 6. **新增【测试阶段最小化算力部署方案】(§5)**: 规范单台 32GB 内存 CPU 测试机 0 元跑通全流程的实施步骤。
 
 ---
 
@@ -238,52 +250,110 @@ public class SlidingWindowCorrelator : BackgroundService
 
 #### 判定得分数学模型：
 对滑动窗口内的每一个候选资产故障事件 $A$，计算其作为“主要矛盾根因”的得分：
-$$\text{Score}(A) = 0.40 \cdot T_{\text{precedence}} + 0.35 \cdot D_{\text{topology}} + 0.25 \cdot E_{\text{explain}}$$
+$$\text{Score}(A) = 0.35 \cdot T_{\text{precedence}} + 0.30 \cdot D_{\text{topology}} + 0.20 \cdot E_{\text{metric}} + 0.15 \cdot L_{\text{laya\_prob}}$$
 
-- **$T_{\text{precedence}}$ (时间先发性)**: 在窗口内最先发生异常者得 1.0 分，随时间衰减；
-- **$D_{\text{topology}}$ (拓扑深度权重)**: 核心数据库/存储 = 1.0，核心汇聚网络 = 0.85，业务中间件 = 0.70，接入交换机 = 0.40，终端 PC = 0.10；
-- **$E_{\text{explain}}$ (影响面解释度)**: 若该节点故障能逻辑推导出其余报警，得分按匹配率加权。
+- **$T_{\text{precedence}}$ (时间先发性)**: 在窗口内最先发生异常者得 1.0 分，滞后于终端假死者强行剪枝置 0；
+- **$D_{\text{topology}}$ (拓扑深度权重)**: 核心数据库/存储 = 1.0，核心汇聚网络 = 0.85，业务中间件 = 0.70，接入交换机 = 0.40，受害者终端 PC = 0.05（受害者免疫降级）；
+- **$E_{\text{metric}}$ (时序变点检测得分)**: Zabbix 指标产生突增突降变点者加分；
+- **$L_{\text{laya\_prob}}$ (Laya 决策模型校准概率)**: System 1 决策模型单次前向输出的校准概率 $P(A)$。
 
-#### 核心判定决策树伪代码：
+#### 核心判定引擎代码实现架构：
+
 ```csharp
-public class PrincipalRcaArbiter
+// 1. 动态业务上下文解析器 (解决通用 PC 多业务混跑)
+public class BusinessContextResolver
 {
-    public RcaVerdict Arbitrate(List<IncidentEvent> clusterEvents)
+    private static readonly (string Pattern, string Code, string Name)[] Signatures = new[]
     {
-        // 1. 检查是否存在核心基础设施事件 (DB 锁、存储 IOPS、核心交换机掉线)
-        var rootCandidates = clusterEvents.Where(e => e.TopologyDepth >= 0.7).ToList();
+        (@"his|门诊|住院|医生站|挂号", "HIS", "门诊住院HIS系统"),
+        (@"pacs|dcm|影像|放射|超声", "PACS", "医学影像PACS系统"),
+        (@"emr|病历", "EMR", "电子病历系统"),
+        (@"lis|检验|标本|化验", "LIS", "检验信息系统"),
+        (@"yb|医保|结算", "YB", "医保结算系统")
+    };
 
-        if (rootCandidates.Any())
+    public (string Code, string Name) Resolve(string activeWindow, string activeProcess)
+    {
+        var target = $"{activeWindow} {activeProcess}".ToLower();
+        foreach (var (pattern, code, name) in Signatures)
         {
-            // 按时间最早排序，寻找始作俑者
-            var primary = rootCandidates.OrderBy(e => e.TriggeredAt).First();
-            return new RcaVerdict
+            if (Regex.IsMatch(target, pattern, RegexOptions.IgnoreCase))
+                return (code, name);
+        }
+        return ("UNKNOWN", "通用临床工作站");
+    }
+}
+
+// 2. 受害者免疫与多端汇聚过滤器
+public class VictimImmunityFilter
+{
+    public List<IncidentCandidate> Filter(List<IncidentCandidate> candidates, List<IncidentEvent> events)
+    {
+        // 若存在上游基础设施或网络告警，受害者终端严禁推举为根因
+        bool hasBackendIssue = candidates.Any(c => c.AssetCategory != "PC" && c.Score > 0.2);
+        if (hasBackendIssue)
+        {
+            foreach (var pc in candidates.Where(c => c.AssetCategory == "PC"))
             {
-                PrincipalContradiction = $"[{primary.SourceAssetName}] 发生异常引起全局卡顿 (责任方: {primary.EventType})",
-                RootAssetId = primary.AssetId,
-                Confidence = 0.95f,
-                ActionAdvice = "处置核心服务/杀死数据库锁源会话，无需排查门诊终端电脑"
+                pc.Score *= 0.1; // 强行压制受害终端得分
+                pc.ExclusionReason = "受害者免疫: 存在上游服务异常，终端仅为受害节点";
+            }
+        }
+        return candidates.OrderByDescending(c => c.Score).ToList();
+    }
+}
+
+// 3. System 1: Laya 决策模型硬仲裁器 (纯 CPU / ONNX 模式, 30~50ms)
+public class LayaDecisionArbiter
+{
+    private readonly InferenceSession _session; // 加载 laya_decision.onnx
+
+    public LayaDecisionArbiter(string onnxPath)
+    {
+        var options = new SessionOptions();
+        options.AppendExecutionProvider_CPU();
+        _session = new InferenceSession(onnxPath, options);
+    }
+
+    public Dictionary<string, float> Arbitrate(float[] features, List<string> candidateAssetIds)
+    {
+        // 传入时序、拓扑特征向量，单次前向输出严格类型安全的校准概率分布
+        // 耗时: 30ms ~ 50ms, 100% 确定性, 绝无幻觉
+        return PredictProbabilities(features, candidateAssetIds);
+    }
+}
+
+// 4. System 2: 智能处置处方生成器 (Action Playbook)
+public class ActionPlaybookGenerator
+{
+    public RemediationPlan Generate(string rootCategory, string rootName, string triggerError)
+    {
+        if (rootName.Contains("DB") || triggerError.Contains("ORA-"))
+        {
+            return new RemediationPlan
+            {
+                Category = "数据库服务阻塞",
+                EmergencyActions = new[] { "终止长事务锁源会话", "切流至只读备库" },
+                DiagnosisCommands = new[] { "SELECT blocking_session, count(*) FROM v$session GROUP BY blocking_session;" },
+                RootFixSuggestion = "优化慢 SQL，前端挂号界面增加防重复提交防抖机制。"
             };
         }
-
-        // 2. 检查是否为局部接入交换机丢包
-        var netEvents = clusterEvents.Where(e => e.EventType == "PORT_CRC_ERROR" || e.EventType == "PACKET_LOSS").ToList();
-        if (netEvents.Count >= 2)
+        if (rootName.Contains("Switch") || rootCategory == "Network")
         {
-            return new RcaVerdict
+            return new RemediationPlan
             {
-                PrincipalContradiction = "楼层弱电接入层网络抖动引起终端断流",
-                Confidence = 0.88f,
-                ActionAdvice = "派单弱电网络科排查楼层跳线与接入交换机端口"
+                Category = "接入网络抖动",
+                EmergencyActions = new[] { "临时关闭广播风暴端口", "切换备用光纤链路" },
+                DiagnosisCommands = new[] { "display interface brief | include Eth-Trunk" },
+                RootFixSuggestion = "开启交换机 STP 防环保护与端口风暴抑制。"
             };
         }
-
-        // 3. 兜底判定为终端应用特异性缺陷
-        return new RcaVerdict
+        return new RemediationPlan
         {
-            PrincipalContradiction = "特定版本客户端异常闪退",
-            Confidence = 0.75f,
-            ActionAdvice = "通过小助手下发一键重置组件或联系 HIS 厂商升级"
+            Category = "终端单机异常",
+            EmergencyActions = new[] { "小助手一键清理缓存与重启服务" },
+            DiagnosisCommands = new[] { "netstat -ano | findstr 1521" },
+            RootFixSuggestion = "下发防病毒终端白名单，检查显卡网卡驱动版本。"
         };
     }
 }
@@ -293,7 +363,7 @@ public class PrincipalRcaArbiter
 
 ## 4. 关键 API 接口契约规范 (Interface Contract)
 
-### 4.1 终端出站取证上报接口 (`/api/v1/sensors/forensics/report`)
+### 4.1 终端出站取证上报接口 (`http://192.168.2.17:5080/api/v1/sensors/forensics/report`)
 - **Method**: `POST`
 - **Request Headers**:
   - `Content-Type`: `application/json`
@@ -307,6 +377,7 @@ public class PrincipalRcaArbiter
   "trigger_type": "UI_HANG",
   "hang_duration_ms": 6200,
   "active_window_title": "门诊电子病历 - [处方开立]",
+  "active_process_name": "his_clinic.exe",
   "ocr_error_text": "ORA-00054: resource busy and acquire with NOWAIT specified",
   "stack_trace": "at Oracle.DataAccess.Client.OracleCommand.ExecuteNonQuery()...\nat HIS.Clinic.Prescription.Save()",
   "action_trail": [
@@ -331,6 +402,8 @@ public class PrincipalRcaArbiter
   "data": {
     "snapshot_id": "8c411892-7f99-4d89-9a2e-8d2b772c91a0",
     "incident_id": "INC-20261022-0001",
+    "detected_business_system": "HIS",
+    "rca_status": "ANALYZING",
     "auto_healing_suggested": null
   }
 }
@@ -338,7 +411,7 @@ public class PrincipalRcaArbiter
 
 ---
 
-### 4.2 导出确定性复现报告接口 (`/api/v1/reproduction/export/{snapshotId}`)
+### 4.2 导出确定性复现报告接口 (`http://192.168.2.17:5080/api/v1/reproduction/export/{snapshotId}`)
 - **Method**: `GET`
 - **Response**: 返回标准 PDF 或 Markdown 格式文档，直接包含：
   1. 现场故障描述与受影响科室；
@@ -346,3 +419,24 @@ public class PrincipalRcaArbiter
   3. 微环境证明（网络延迟正常证明、接口响应超时记录）；
   4. 报错现场截图与脱敏文字。
   直接作为证据派发给 HIS/EMR 厂商，实现“无法推脱、依步骤 100% 稳定复现”。
+
+---
+
+## 5. 📌 测试验证期最小化算力部署规范 (Zero-GPU POC) (V2.1 重点新增)
+
+为保证在两张生产级 4090 显卡就位前，以最低成本、最快周期完成全套智能 RCA 与处方闭环验证，技术规范制定如下：
+
+### 5.1 硬件与资源开销基线
+- **宿主机环境**: 现有开发测试机（Intel CPU + 32GB 内存 + 100GB 硬盘空间），零独立显卡投入；
+- **并发与资源隔离**:
+  - `Laya 决策模型`: 使用 `onnxruntime` CPU Provider 独立线程池，内存占用 $< 500\text{MB}$，单次判定 $\le 50\text{ms}$；
+  - `OCR 服务`: 采用 `RapidOCR-CPU`，内存占用 $< 200\text{MB}$，单图识别 $\le 150\text{ms}$；
+  - `处方生成 LLM`: 使用 Ollama 运行 `qwen2.5:7b-instruct-q4_K_M`（占用 $4.8\text{GB}$ 内存）或 `qwen2.5:1.5b`（占用 $1.2\text{GB}$ 内存）；
+  - `知识库向量检索`: `bge-small-zh-v1.5` 内存常驻 $150\text{MB}$。
+- **总资源开销**: 全部 AI 组件内存常驻合计 $< 6\text{GB}$，系统富余内存 $> 20\text{GB}$，绝不影响操作系统与日常开发。
+
+### 5.2 生产无缝平滑切换机制
+1. **统一接口抽象**: C# 服务端对 System 1（Laya）和 System 2（LLM/RAG）均通过标准化接口 `ILayaDecisionService` 与 `ISemanticAdjudicator` 抽象；
+2. **测试转生产“零代码修改”**: 
+   - 生产环境装入 2x RTX 4090 后，仅需在 `appsettings.json` 中将模型名称由 `qwen2.5:7b` 切换为 `qwen2.5:32b`，将并发参数由 1 调整至 32；
+   - 业务逻辑、数据库表结构、前端展示组件与 API 契约 **0 行代码变更**，平滑无缝升级。

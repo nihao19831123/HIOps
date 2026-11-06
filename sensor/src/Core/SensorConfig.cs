@@ -12,7 +12,7 @@ namespace HIOps.EndpointSensor.Core
 
         static SensorConfig()
         {
-            ServerUrl = "http://192.168.114.30:5080";
+            ServerUrl = "http://192.168.2.17:5080";
             AgentKey = "hiops_3a2f5033c247fb06d2c8867fee93205fe46bd416d44c1d42d9f3fc2aa2aadaae";
             AgentVersion = "2.0.1";
             HeartbeatIntervalSeconds = 30;

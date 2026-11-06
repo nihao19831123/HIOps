@@ -133,7 +133,7 @@ namespace HIOps.Installer
                     }
                     else
                     {
-                        string defaultIni = "# HIOps Client Configuration\r\nServerUrl=http://192.168.114.30:5080\r\nAgentKey=hiops_3a2f5033c247fb06d2c8867fee93205fe46bd416d44c1d42d9f3fc2aa2aadaae\r\nHeartbeatSeconds=30\r\n";
+                        string defaultIni = "# HIOps Client Configuration\r\nServerUrl=http://192.168.2.17:5080\r\nAgentKey=hiops_3a2f5033c247fb06d2c8867fee93205fe46bd416d44c1d42d9f3fc2aa2aadaae\r\nHeartbeatSeconds=30\r\n";
                         File.WriteAllText(targetConfig, defaultIni);
                     }
                 }

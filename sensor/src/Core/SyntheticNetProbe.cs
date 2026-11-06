@@ -22,9 +22,9 @@ namespace HIOps.EndpointSensor.Core
 
         private readonly List<TargetEndpoint> _targets = new List<TargetEndpoint>
         {
-            new TargetEndpoint { Name = "ZABBIX_HTTP_80", Host = "192.168.114.29", Port = 80 },
-            new TargetEndpoint { Name = "ZABBIX_SRV_10051", Host = "192.168.114.29", Port = 10051 },
-            new TargetEndpoint { Name = "HIOPS_API_5080", Host = "192.168.114.30", Port = 5080 }
+            new TargetEndpoint { Name = "ZABBIX_HTTP_80", Host = "192.168.2.18", Port = 80 },
+            new TargetEndpoint { Name = "ZABBIX_SRV_10051", Host = "192.168.2.18", Port = 10051 },
+            new TargetEndpoint { Name = "HIOPS_API_5080", Host = "192.168.2.17", Port = 5080 }
         };
 
         public async Task<List<NetProbeResult>> ProbeAllAsync(int timeoutMs = 2000)

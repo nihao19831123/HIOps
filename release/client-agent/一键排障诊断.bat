@@ -82,10 +82,10 @@ if %errorlevel% == 0 (
     )
 )
 
-:: 6. 检查网络与中台连通性 (192.168.114.30:5080)
+:: 6. 检查网络与中台连通性 (192.168.2.17:5080)
 echo.
-echo [6/6] 检查到 HIOps 生产中台的网络出站连通性 (192.168.114.30:5080)...
-curl.exe -s --connect-timeout 4 http://192.168.114.30:5080/api/health > "%temp%\hiops_health.tmp" 2>&1
+echo [6/6] 检查到 HIOps 生产中台的网络出站连通性 (192.168.2.17:5080)...
+curl.exe -s --connect-timeout 4 http://192.168.2.17:5080/api/health > "%temp%\hiops_health.tmp" 2>&1
 if %errorlevel% == 0 (
     findstr /i "success" "%temp%\hiops_health.tmp" >nul 2>&1
     if !errorlevel! == 0 (
@@ -95,7 +95,7 @@ if %errorlevel% == 0 (
         type "%temp%\hiops_health.tmp"
     )
 ) else (
-    echo       [失败] 无法连通 192.168.114.30:5080！当前网段出站策略被防火墙阻断或路由不可达。
+    echo       [失败] 无法连通 192.168.2.17:5080！当前网段出站策略被防火墙阻断或路由不可达。
     set /a FAIL_COUNT+=1
 )
 if exist "%temp%\hiops_health.tmp" del "%temp%\hiops_health.tmp"

@@ -1,5 +1,8 @@
 using System;
+using System.Diagnostics;
 using System.Drawing;
+using System.Media;
+using System.Runtime.InteropServices;
 using System.Windows.Forms;
 using HIOps.EndpointSensor.SelfHealing;
 
@@ -8,13 +11,31 @@ namespace HIOps.EndpointSensor.UI
     /// <summary>
     /// 桌面运维小助手 (Windows 任务栏托盘交互组件)
     /// 绿色=正常，黄色=网络抖动，红色=核心异常
+    /// 支持 Win32 全局热键 Ctrl+Alt+H 一键留证与报修
     /// </summary>
     public class SysTrayCompanion : IDisposable
     {
         private readonly NotifyIcon _trayIcon;
         private readonly ContextMenuStrip _contextMenu;
+        private HotkeyWindow _hotkeyWnd;
 
-        public event Action OnUserRequestedForensics;
+        public event Action<Process, IntPtr> OnUserRequestedForensics;
+
+        [DllImport("user32.dll")]
+        private static extern IntPtr GetForegroundWindow();
+
+        [DllImport("user32.dll", SetLastError = true)]
+        private static extern uint GetWindowThreadProcessId(IntPtr hWnd, out uint lpdwProcessId);
+
+        [DllImport("user32.dll", SetLastError = true)]
+        private static extern bool RegisterHotKey(IntPtr hWnd, int id, uint fsModifiers, uint vk);
+
+        [DllImport("user32.dll", SetLastError = true)]
+        private static extern bool UnregisterHotKey(IntPtr hWnd, int id);
+
+        private const uint MOD_ALT = 0x0001;
+        private const uint MOD_CONTROL = 0x0002;
+        private const int HOTKEY_ID = 0x484F; // "HO" -> HIOps (0x484F = 18511)
 
         public SysTrayCompanion()
         {
@@ -45,6 +66,103 @@ namespace HIOps.EndpointSensor.UI
             _trayIcon.ContextMenuStrip = _contextMenu;
             _trayIcon.Text = "HIOps 医院信息运维助手";
             _trayIcon.Visible = true;
+
+            // 注册全局热键 Ctrl + Alt + H (0x48)
+            try
+            {
+                _hotkeyWnd = new HotkeyWindow(this);
+            }
+            catch
+            {
+                // 忽略非交互模式下的异常
+            }
+
+            // 启动时在桌面右下角弹出就绪气泡
+            try
+            {
+                ShowBalloon("HIOps 终端运维小助手", "看护卫士已就绪！如遇系统卡顿或报错，可按快捷键 Ctrl+Alt+H 一键留证报修。", ToolTipIcon.Info);
+            }
+            catch { }
+        }
+
+        private class HotkeyWindow : NativeWindow, IDisposable
+        {
+            private const int WM_HOTKEY = 0x0312;
+            private readonly SysTrayCompanion _parent;
+            private bool _registered = false;
+
+            public HotkeyWindow(SysTrayCompanion parent)
+            {
+                _parent = parent;
+                CreateParams cp = new CreateParams();
+                CreateHandle(cp);
+
+                // MOD_CONTROL (2) | MOD_ALT (1) = 3; Key 'H' = 0x48
+                _registered = RegisterHotKey(this.Handle, HOTKEY_ID, MOD_CONTROL | MOD_ALT, 0x48);
+            }
+
+            protected override void WndProc(ref Message m)
+            {
+                if (m.Msg == WM_HOTKEY && m.WParam.ToInt32() == HOTKEY_ID)
+                {
+                    _parent.TriggerHotkeyReport();
+                }
+                base.WndProc(ref m);
+            }
+
+            public void Dispose()
+            {
+                if (_registered && this.Handle != IntPtr.Zero)
+                {
+                    try
+                    {
+                        UnregisterHotKey(this.Handle, HOTKEY_ID);
+                    }
+                    catch { }
+                }
+                DestroyHandle();
+            }
+        }
+
+        public void TriggerHotkeyReport()
+        {
+            try
+            {
+                SystemSounds.Asterisk.Play();
+            }
+            catch { }
+            PerformForensicsReport();
+        }
+
+        private void OnReportClicked(object sender, EventArgs e)
+        {
+            PerformForensicsReport();
+        }
+
+        private void PerformForensicsReport()
+        {
+            IntPtr fgHwnd = IntPtr.Zero;
+            Process fgProc = null;
+            try
+            {
+                fgHwnd = GetForegroundWindow();
+                if (fgHwnd != IntPtr.Zero)
+                {
+                    uint pid;
+                    GetWindowThreadProcessId(fgHwnd, out pid);
+                    if (pid != 0)
+                    {
+                        fgProc = Process.GetProcessById((int)pid);
+                    }
+                }
+            }
+            catch { }
+
+            if (OnUserRequestedForensics != null)
+            {
+                OnUserRequestedForensics(fgProc, fgHwnd);
+            }
+            ShowBalloon("📸 已捕获现场并报修", "系统已自动捕获当前报错现场并直发信息中心，工程师已介入处理！", ToolTipIcon.Info);
         }
 
         private void OnHealPrintClicked(object sender, EventArgs e)
@@ -70,18 +188,13 @@ namespace HIOps.EndpointSensor.UI
                 ShowBalloon("清理完成", msg, ToolTipIcon.Info);
         }
 
-        private void OnReportClicked(object sender, EventArgs e)
-        {
-            if (OnUserRequestedForensics != null)
-            {
-                OnUserRequestedForensics();
-            }
-            ShowBalloon("已留存现场", "系统已自动捕获当前报错现场并直发信息中心，工程师已介入处理！", ToolTipIcon.Info);
-        }
-
         private void OnAboutClicked(object sender, EventArgs e)
         {
-            MessageBox.Show("HIOps 医院智能信息运维平台 — 终端看护卫士\n版本: v2.0 (生产实战版)\n信息中心技术支持", "HIOps", MessageBoxButtons.OK, MessageBoxIcon.Information);
+            MessageBox.Show(
+                "HIOps 医院智能信息运维平台 — 终端看护卫士\n版本: v2.0 (生产实战版)\n全局快捷键: Ctrl+Alt+H (一键诊断留证)\n医院信息中心技术支持",
+                "HIOps 运维小助手",
+                MessageBoxButtons.OK,
+                MessageBoxIcon.Information);
         }
 
         public void UpdateStatus(string text, Color statusColor)
@@ -94,11 +207,20 @@ namespace HIOps.EndpointSensor.UI
 
         public void ShowBalloon(string title, string content, ToolTipIcon icon)
         {
-            _trayIcon.ShowBalloonTip(3000, title, content, icon);
+            try
+            {
+                _trayIcon.ShowBalloonTip(3500, title, content, icon);
+            }
+            catch { }
         }
 
         public void Dispose()
         {
+            if (_hotkeyWnd != null)
+            {
+                _hotkeyWnd.Dispose();
+                _hotkeyWnd = null;
+            }
             if (_trayIcon != null) _trayIcon.Dispose();
             if (_contextMenu != null) _contextMenu.Dispose();
         }

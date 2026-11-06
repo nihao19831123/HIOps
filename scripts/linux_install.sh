@@ -6,8 +6,8 @@
 
 set -e
 
-ZABBIX_SERVER_IP="192.168.114.29"
-HIOPS_API_URL="http://192.168.114.30:5080"
+ZABBIX_SERVER_IP="192.168.2.18"
+HIOPS_API_URL="http://192.168.2.17:5080"
 
 echo "=== [1/3] 检测 Linux 发行版与环境 ==="
 if [ -f /etc/os-release ]; then

@@ -26,6 +26,10 @@ if errorlevel 1 (
     echo [%DATE% %TIME%] [install.bat] [错误] 复制 HIOps.EndpointSensor.exe 失败！ >> "%ProgramData%\HIOps\install.log"
     exit /b 1
 )
+if exist "config.ini" (
+    copy /Y "config.ini" "%TARGET_DIR%\" >> "%ProgramData%\HIOps\install.log" 2>&1
+    copy /Y "config.ini" "%ProgramData%\HIOps\" >> "%ProgramData%\HIOps\install.log" 2>&1
+)
 
 schtasks /create /tn "HIOps_Endpoint_Sensor" /tr "\"%TARGET_DIR%\HIOps.EndpointSensor.exe\"" /sc onlogon /rl highest /f >> "%ProgramData%\HIOps\install.log" 2>&1
 start "" "%TARGET_DIR%\HIOps.EndpointSensor.exe"

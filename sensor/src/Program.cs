@@ -1,4 +1,5 @@
 using System;
+using System.Diagnostics;
 using System.Threading;
 using System.Windows.Forms;
 using HIOps.EndpointSensor.Core;
@@ -15,13 +16,18 @@ namespace HIOps.EndpointSensor
             // 初始化配置 (优先命令行参数，其次本地 config.ini，最后默认 114.30)
             SensorConfig.Init(args);
 
-            // 防止多开 (单实例互斥体)
+            int sessionId = Process.GetCurrentProcess().SessionId;
+            // 互斥体按会话隔离：Session 0 (SYSTEM静默守护) 与 Session 1+ (用户桌面交互托盘) 互不阻断
+            string mutexName = sessionId == 0 
+                ? "Global\\HIOps_Endpoint_Sensor_Daemon" 
+                : "Local\\HIOps_Endpoint_Sensor_UI_Session_" + sessionId;
+
             bool createdNew;
-            using (var mutex = new Mutex(true, "Global\\HIOps_Endpoint_Sensor_Mutex", out createdNew))
+            using (var mutex = new Mutex(true, mutexName, out createdNew))
             {
                 if (!createdNew)
                 {
-                    return; // 已有实例在运行，静默退出
+                    return; // 本会话已有实例在运行，静默退出，防止图标重复
                 }
 
                 Application.EnableVisualStyles();
@@ -56,14 +62,22 @@ namespace HIOps.EndpointSensor
                 };
                 crashWatcher.Start();
 
-                // 启动桌面小助手托盘
-                using (var tray = new SysTrayCompanion())
+                // 若在用户交互桌面 (SessionId != 0)，启动桌面小助手托盘与全局热键
+                if (sessionId != 0)
                 {
-                    tray.OnUserRequestedForensics += () =>
+                    using (var tray = new SysTrayCompanion())
                     {
-                        orchestrator.CaptureAndDispatchAsync("MANUAL_HOTKEY");
-                    };
+                        tray.OnUserRequestedForensics += (proc, hWnd) =>
+                        {
+                            orchestrator.CaptureAndDispatchAsync("MANUAL_HOTKEY", proc, hWnd, null, 0, null);
+                        };
 
+                        Application.Run();
+                    }
+                }
+                else
+                {
+                    // 在 Session 0 (SYSTEM 无界面后台服务) 下维持消息循环或挂起等待
                     Application.Run();
                 }
 
