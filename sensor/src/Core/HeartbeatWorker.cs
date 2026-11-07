@@ -119,7 +119,7 @@ namespace HIOps.EndpointSensor.Core
 
                 var req = new HttpRequestMessage(HttpMethod.Post, url);
                 req.Headers.Add("X-HIOps-Agent-Key", SensorConfig.AgentKey);
-                req.Headers.Add("X-HIOps-Device-Id", hostname);
+                req.Headers.Add("X-HIOps-Device-Id", Uri.EscapeDataString(hostname ?? "PC-TERMINAL"));
                 req.Content = new StringContent(json, Encoding.UTF8, "application/json");
 
                 var resp = await _http.SendAsync(req);
