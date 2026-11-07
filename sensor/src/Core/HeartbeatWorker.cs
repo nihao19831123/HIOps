@@ -1,8 +1,11 @@
 using System;
+using System.Collections.Generic;
 using System.Diagnostics;
+using System.Globalization;
 using System.IO;
 using System.Net;
 using System.Net.Http;
+using System.Net.NetworkInformation;
 using System.Net.Sockets;
 using System.Runtime.InteropServices;
 using System.Text;
@@ -94,9 +97,13 @@ namespace HIOps.EndpointSensor.Core
                 healthScore = Math.Max(10, Math.Min(100, healthScore));
                 string healthLevel = healthScore >= 80 ? "健康" : (healthScore >= 60 ? "亚健康" : "危险");
 
+                string procsJson = CollectProcessesJson();
+                string connsJson = CollectTcpConnectionsJson();
+
                 string url = SensorConfig.ServerUrl.TrimEnd('/') + "/api/v1/agents/heartbeat";
                 string json = string.Format(
-                    "{{\"agentId\":\"endpoint-sensor\",\"hostname\":\"{0}\",\"ipAddress\":\"{1}\",\"agentVersion\":\"{2}\",\"osType\":\"Windows\",\"cpuUsagePercent\":{3:F1},\"memoryUsagePercent\":{4:F1},\"diskUsagePercent\":{5:F1},\"uptimeSeconds\":{6},\"healthScore\":{7},\"healthLevel\":\"{8}\"}}",
+                    CultureInfo.InvariantCulture,
+                    "{{\"agentId\":\"endpoint-sensor\",\"hostname\":\"{0}\",\"ipAddress\":\"{1}\",\"agentVersion\":\"{2}\",\"osType\":\"Windows\",\"cpuUsagePercent\":{3:F1},\"memoryUsagePercent\":{4:F1},\"diskUsagePercent\":{5:F1},\"uptimeSeconds\":{6},\"healthScore\":{7},\"healthLevel\":\"{8}\",\"processes\":{9},\"tcpConnections\":{10}}}",
                     EscapeJson(hostname),
                     EscapeJson(ip),
                     EscapeJson(SensorConfig.AgentVersion),
@@ -105,7 +112,9 @@ namespace HIOps.EndpointSensor.Core
                     disk,
                     uptime,
                     healthScore,
-                    EscapeJson(healthLevel)
+                    EscapeJson(healthLevel),
+                    procsJson,
+                    connsJson
                 );
 
                 var req = new HttpRequestMessage(HttpMethod.Post, url);
@@ -197,6 +206,117 @@ namespace HIOps.EndpointSensor.Core
             }
             catch { }
             return "127.0.0.1";
+        }
+
+        private struct ProcItem
+        {
+            public string Name;
+            public int Pid;
+            public double Cpu;
+            public double MemMb;
+        }
+
+        private static string CollectProcessesJson()
+        {
+            var sb = new StringBuilder();
+            sb.Append("[");
+            Process[] procs = null;
+            try
+            {
+                procs = Process.GetProcesses();
+                var items = new List<ProcItem>();
+                foreach (var p in procs)
+                {
+                    try
+                    {
+                        long ws = p.WorkingSet64;
+                        if (ws > 5 * 1024 * 1024)
+                        {
+                            double memMb = Math.Round((double)ws / (1024.0 * 1024.0), 1);
+                            string name = p.ProcessName;
+                            if (!name.EndsWith(".exe", StringComparison.OrdinalIgnoreCase))
+                            {
+                                name = name + ".exe";
+                            }
+                            var itm = new ProcItem();
+                            itm.Name = name;
+                            itm.Pid = p.Id;
+                            itm.Cpu = 0.0;
+                            itm.MemMb = memMb;
+                            items.Add(itm);
+                        }
+                    }
+                    catch { }
+                }
+
+                items.Sort(delegate(ProcItem a, ProcItem b) {
+                    return b.MemMb.CompareTo(a.MemMb);
+                });
+
+                int count = Math.Min(items.Count, 8);
+                for (int i = 0; i < count; i++)
+                {
+                    var item = items[i];
+                    if (i > 0) sb.Append(",");
+                    sb.AppendFormat(
+                        CultureInfo.InvariantCulture,
+                        "{{\"processName\":\"{0}\",\"pid\":{1},\"cpuPercent\":{2:F1},\"memoryMb\":{3:F1}}}",
+                        EscapeJson(item.Name),
+                        item.Pid,
+                        item.Cpu,
+                        item.MemMb
+                    );
+                }
+            }
+            catch { }
+            finally
+            {
+                if (procs != null)
+                {
+                    foreach (var p in procs)
+                    {
+                        try { p.Dispose(); } catch { }
+                    }
+                }
+            }
+            sb.Append("]");
+            return sb.ToString();
+        }
+
+        private static string CollectTcpConnectionsJson()
+        {
+            var sb = new StringBuilder();
+            sb.Append("[");
+            try
+            {
+                var ipProps = IPGlobalProperties.GetIPGlobalProperties();
+                var conns = ipProps.GetActiveTcpConnections();
+                int count = 0;
+                for (int i = 0; i < conns.Length; i++)
+                {
+                    var c = conns[i];
+                    if (c.State == TcpState.Established)
+                    {
+                        var remoteAddr = c.RemoteEndPoint.Address;
+                        if (!IPAddress.IsLoopback(remoteAddr) && !remoteAddr.ToString().StartsWith("127."))
+                        {
+                            if (count > 0) sb.Append(",");
+                            sb.AppendFormat(
+                                CultureInfo.InvariantCulture,
+                                "{{\"localPort\":{0},\"remoteIp\":\"{1}\",\"remotePort\":{2},\"processName\":\"EstablishedSession\"}}",
+                                c.LocalEndPoint.Port,
+                                remoteAddr.ToString(),
+                                c.RemoteEndPoint.Port
+                            );
+                            count++;
+                            if (count >= 8) break;
+                        }
+                    }
+                }
+            }
+            catch { }
+            sb.Append("]");
+            return sb.ToString();
         }
 
         private static string EscapeJson(string s)
