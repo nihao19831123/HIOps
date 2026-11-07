@@ -258,14 +258,15 @@ namespace HIOps.EndpointSensor.Core
                 {
                     var item = items[i];
                     if (i > 0) sb.Append(",");
-                    sb.AppendFormat(
-                        CultureInfo.InvariantCulture,
-                        "{{\"processName\":\"{0}\",\"pid\":{1},\"cpuPercent\":{2:F1},\"memoryMb\":{3:F1}}}",
-                        EscapeJson(item.Name),
-                        item.Pid,
-                        item.Cpu,
-                        item.MemMb
-                    );
+                    sb.Append("{\"processName\":\"")
+                      .Append(EscapeJson(item.Name))
+                      .Append("\",\"pid\":")
+                      .Append(item.Pid)
+                      .Append(",\"cpuPercent\":")
+                      .Append(item.Cpu.ToString("0.0", CultureInfo.InvariantCulture))
+                      .Append(",\"memoryMb\":")
+                      .Append(item.MemMb.ToString("0.0", CultureInfo.InvariantCulture))
+                      .Append("}");
                 }
             }
             catch { }
@@ -301,13 +302,13 @@ namespace HIOps.EndpointSensor.Core
                         if (!IPAddress.IsLoopback(remoteAddr) && !remoteAddr.ToString().StartsWith("127."))
                         {
                             if (count > 0) sb.Append(",");
-                            sb.AppendFormat(
-                                CultureInfo.InvariantCulture,
-                                "{{\"localPort\":{0},\"remoteIp\":\"{1}\",\"remotePort\":{2},\"processName\":\"EstablishedSession\"}}",
-                                c.LocalEndPoint.Port,
-                                remoteAddr.ToString(),
-                                c.RemoteEndPoint.Port
-                            );
+                            sb.Append("{\"localPort\":")
+                              .Append(c.LocalEndPoint.Port)
+                              .Append(",\"remoteIp\":\"")
+                              .Append(EscapeJson(remoteAddr.ToString()))
+                              .Append("\",\"remotePort\":")
+                              .Append(c.RemoteEndPoint.Port)
+                              .Append(",\"processName\":\"EstablishedSession\"}");
                             count++;
                             if (count >= 8) break;
                         }
