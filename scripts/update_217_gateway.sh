@@ -207,7 +207,14 @@ class GatewayHandler(http.server.BaseHTTPRequestHandler):
         length = int(self.headers.get('Content-Length', 0))
         body = self.rfile.read(length) if length > 0 else None
         
-        headers = {k: v for k, v in self.headers.items() if k.lower() not in ['host', 'content-length']}
+        headers = {}
+        for k, v in self.headers.items():
+            if k.lower() in ['host', 'content-length']:
+                continue
+            if any(ord(c) > 127 for c in v):
+                import urllib.parse
+                v = urllib.parse.quote(v)
+            headers[k] = v
         req = urllib.request.Request(url, data=body, headers=headers, method=self.command)
         try:
             with urllib.request.urlopen(req, timeout=30) as resp:
