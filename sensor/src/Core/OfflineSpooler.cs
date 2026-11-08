@@ -56,7 +56,7 @@ namespace HIOps.EndpointSensor.Core
 
                     var req = new HttpRequestMessage(HttpMethod.Post, reportUrl);
                     req.Headers.Add("X-HIOps-Agent-Key", SensorConfig.AgentKey);
-                    req.Headers.Add("X-HIOps-Device-Id", Environment.MachineName);
+                    req.Headers.Add("X-HIOps-Device-Id", Uri.EscapeDataString(Environment.MachineName ?? "PC-TERMINAL"));
                     req.Headers.Add("X-HIOps-Sensor-Token", sensorToken);
                     req.Content = new StringContent(json, Encoding.UTF8, "application/json");
 

@@ -177,10 +177,10 @@ def save_to_db(host, ip, trigger, win_title, proc_name, ocr_error, stack_trace, 
         SELECT "Id" INTO v_asset_id FROM "Assets" WHERE lower("Hostname") = lower('{pg_esc(host)}') OR lower("Name") = lower('{pg_esc(host)}') LIMIT 1;
         
         INSERT INTO "Incidents" ("Id", "Title", "Status", "Severity", "StartedAt", "RootAssetId", "RootCause", "Confidence", "BusinessImpact", "Summary")
-        VALUES ('{inc_id}', '{pg_esc(title)}', 0, {severity}, '{now}', v_asset_id, '{pg_esc(root_cause)}', {confidence}, '{pg_esc(impact)}', '{pg_esc(summary)}');
+        VALUES ('{inc_id}', '{pg_esc(title)[:500]}', 0, {severity}, '{now}', v_asset_id, '{pg_esc(root_cause)[:500]}', {confidence}, '{pg_esc(impact)[:500]}', '{pg_esc(summary)[:1000]}');
         
         INSERT INTO "NormalizedEvents" ("Id", "EventId", "Timestamp", "Source", "AssetId", "EventType", "Severity", "Status", "Title", "Description", "Fingerprint")
-        VALUES ('{evt_id}', 'EVT-{inc_id[:8]}', '{now}', 'SENSOR', v_asset_id, '{pg_esc(trigger)}', 'Warning', 'Open', '桌面故障快照: {pg_esc(host)}', '{pg_esc(desc)[:4000]}', '{pg_esc(fingerprint)}');
+        VALUES ('{evt_id}', 'EVT-{inc_id[:8]}', '{now}', 'SENSOR', v_asset_id, '{pg_esc(trigger)[:60]}', 'Warning', 'Open', '桌面故障快照: {pg_esc(host)[:500]}', '{pg_esc(desc)[:4000]}', '{pg_esc(fingerprint)[:250]}');
         
         INSERT INTO "IncidentEvents" ("Id", "IncidentId", "EventId", "Relation")
         VALUES ('{rel_id}', '{inc_id}', '{evt_id}', 'Trigger');
@@ -200,6 +200,19 @@ def save_to_db(host, ip, trigger, win_title, proc_name, ocr_error, stack_trace, 
         print(f"[DB OK] Saved incident {inc_id} for host={host} ({ip}) [Biz={biz_code}, Confidence={confidence}]", flush=True)
 
     return inc_id, evt_id, biz_code, root_cause, confidence
+
+def get_field(d, *keys, default=None):
+    if not isinstance(d, dict):
+        return default
+    for k in keys:
+        if k in d and d[k] not in (None, ''):
+            return d[k]
+    clean_map = {k.lower().replace('_', ''): v for k, v in d.items()}
+    for k in keys:
+        c = k.lower().replace('_', '')
+        if c in clean_map and clean_map[c] not in (None, ''):
+            return clean_map[c]
+    return default
 
 class GatewayHandler(http.server.BaseHTTPRequestHandler):
     def proxy_request(self):
@@ -247,16 +260,23 @@ class GatewayHandler(http.server.BaseHTTPRequestHandler):
                 body = self.rfile.read(length).decode('utf-8', errors='ignore')
                 data = json.loads(body) if body else {}
 
-                host = data.get('hostname') or data.get('asset_code') or data.get('hostName') or 'PC-TERMINAL'
-                ip = data.get('ipAddress') or data.get('ip_address') or ''
-                trigger = data.get('trigger_type') or data.get('triggerType') or 'MANUAL_HOTKEY'
-                win_title = data.get('active_window_title') or data.get('activeWindowTitle') or '临床桌面应用'
-                proc_name = data.get('active_process_name') or data.get('activeProcessName') or 'his_clinic.exe'
-                ocr_error = data.get('ocr_error_text') or data.get('ocrErrorText') or ''
-                stack_trace = data.get('stack_trace') or data.get('stackTrace') or ''
-                action_trail = data.get('action_trail') or data.get('actionTrail') or []
-                net_probes = data.get('net_probes') or data.get('netProbes') or []
-                fingerprint = data.get('fingerprint_hash') or data.get('fingerprintHash') or uuid.uuid4().hex[:16]
+                host = get_field(data, 'HostName', 'hostName', 'hostname', 'AssetCode', 'asset_code', default='PC-TERMINAL')
+                ip = get_field(data, 'IpAddress', 'ipAddress', 'ip_address', default=self.client_address[0])
+                trigger = get_field(data, 'TriggerType', 'triggerType', 'trigger_type', default='MANUAL_HOTKEY')
+                win_title = get_field(data, 'ActiveWindowTitle', 'activeWindowTitle', 'active_window_title', default='临床桌面应用')
+                proc_name = get_field(data, 'ActiveProcessName', 'activeProcessName', 'active_process_name', default='his_clinic.exe')
+                ocr_error = get_field(data, 'OcrErrorText', 'ocrErrorText', 'ocr_error_text', default='')
+                stack_trace = get_field(data, 'StackTrace', 'stackTrace', 'stack_trace', default='')
+                action_trail = get_field(data, 'ActionTrail', 'actionTrail', 'action_trail', default=[])
+                net_probes = get_field(data, 'NetProbes', 'netProbes', 'net_probes', default=[])
+                fingerprint = get_field(data, 'FingerprintHash', 'fingerprintHash', 'fingerprint_hash', default=uuid.uuid4().hex[:16])
+
+                # 映射 ActionType 枚举数字至可读动作名
+                ACTION_MAP = {0: "UI_CLICK", 1: "SCANNER_INPUT", 2: "WINDOW_SWITCH", 3: "KEY_ACTION", 4: "NET_PROBE", 5: "SYS_EVENT"}
+                if isinstance(action_trail, list):
+                    for item in action_trail:
+                        if isinstance(item, dict) and "Type" in item and item["Type"] in ACTION_MAP:
+                            item["Type"] = ACTION_MAP[item["Type"]]
 
                 print(f"[REPORT INCOMING] from {self.client_address[0]}: host={host}, ip={ip}, trigger={trigger}, proc={proc_name}, title={win_title}", flush=True)
 
@@ -283,7 +303,8 @@ class GatewayHandler(http.server.BaseHTTPRequestHandler):
                 self.end_headers()
                 self.wfile.write(resp)
             except Exception as e:
-                print(f"[REPORT ERROR] {e}", flush=True)
+                import traceback
+                print(f"[REPORT ERROR] {e}\n{traceback.format_exc()}", flush=True)
                 self.send_response(500)
                 self.end_headers()
                 self.wfile.write(json.dumps({"code": 500, "message": str(e)}).encode())
