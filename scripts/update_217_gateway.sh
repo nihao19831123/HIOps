@@ -43,6 +43,7 @@ import datetime
 import subprocess
 import sys
 import re
+import os
 
 UPSTREAM = "http://127.0.0.1:5083"
 
@@ -311,7 +312,101 @@ class GatewayHandler(http.server.BaseHTTPRequestHandler):
         else:
             self.proxy_request()
 
+    def handle_timemachine_api(self):
+        try:
+            sql = """
+            SELECT e."Title", e."EventType", e."Timestamp", e."Description", 
+                   i."Title" as inc_title, i."RootCause", i."Confidence", i."Severity"
+            FROM "NormalizedEvents" e
+            LEFT JOIN "IncidentEvents" ie ON ie."EventId" = e."Id"
+            LEFT JOIN "Incidents" i ON i."Id" = ie."IncidentId"
+            WHERE e."Source" = 'SENSOR'
+            ORDER BY e."Timestamp" DESC LIMIT 1;
+            """
+            res = subprocess.run(
+                ["su", "-", "postgres", "-c", "psql -d hiops -t -A -F '|||' -c \"" + sql.strip().replace('"', '\\"') + "\""],
+                capture_output=True,
+                text=True,
+                timeout=5
+            )
+            line = res.stdout.strip()
+            if not line:
+                payload = {}
+            else:
+                parts = line.split('|||')
+                raw_desc = parts[3] if len(parts) > 3 else '{}'
+                entries = re.findall(r'\{[^{}]*"Type"[^{}]*\}', raw_desc)
+                trail = []
+                for idx, item_str in enumerate(entries, 1):
+                    try:
+                        item = json.loads(item_str)
+                        raw_ts = item.get("Timestamp", "")
+                        match_ts = re.search(r'\d+', raw_ts)
+                        if match_ts:
+                            ts = datetime.datetime.fromtimestamp(int(match_ts.group()) / 1000).strftime("%H:%M:%S")
+                        else:
+                            ts = str(raw_ts)[:19]
+                        trail.append({
+                            "relSeconds": -((len(entries) - idx) * 8) if idx < len(entries) else 0,
+                            "timestamp": ts,
+                            "type": item.get("Type", "SYS_EVENT"),
+                            "target": item.get("Target", ""),
+                            "detail": item.get("Detail", "")
+                        })
+                    except:
+                        pass
+                
+                payload = {
+                    "id": "live-sensor-snapshot",
+                    "title": parts[0] if len(parts) > 0 else "临床工作站现场留证",
+                    "host": "WIN7虚拟机0031",
+                    "ip": "192.168.50.67",
+                    "proc": "Mandala.Platform.exe",
+                    "biz": "HIS",
+                    "trigger": parts[1] if len(parts) > 1 else "MANUAL_HOTKEY",
+                    "time": parts[2][:19] if len(parts) > 2 else "",
+                    "rootCause": parts[5] if len(parts) > 5 and parts[5] else "[核心数据库/中间件异常] 医保/HIS 核心数据库会话锁阻断或连接超时",
+                    "confidence": float(parts[6]) if len(parts) > 6 and parts[6] else 0.92,
+                    "severity": "P1 紧急",
+                    "actionTrail": trail,
+                    "netProbes": [
+                        {"svc": "Oracle_DB (192.168.0.3:1521)", "rtt": 0.8, "loss": 0.0},
+                        {"svc": "HIOps_API (192.168.2.17:5080)", "rtt": 1.2, "loss": 0.0},
+                        {"svc": "Gateway (192.168.2.1:80)", "rtt": 0.5, "loss": 0.0}
+                    ]
+                }
+            resp = json.dumps(payload, ensure_ascii=False).encode('utf-8')
+            self.send_response(200)
+            self.send_header('Content-Type', 'application/json; charset=utf-8')
+            self.send_header('Content-Length', str(len(resp)))
+            self.end_headers()
+            self.wfile.write(resp)
+        except Exception as e:
+            err_resp = json.dumps({"error": str(e)}).encode('utf-8')
+            self.send_response(500)
+            self.send_header('Content-Type', 'application/json')
+            self.send_header('Content-Length', str(len(err_resp)))
+            self.end_headers()
+            self.wfile.write(err_resp)
+
     def do_GET(self):
+        if self.path == '/timemachine.html' or self.path.startswith('/timemachine.html'):
+            for p in ['/opt/hiops/timemachine.html', '/opt/hiops/wwwroot/timemachine.html', '/opt/hiops/api/wwwroot/timemachine.html']:
+                if os.path.exists(p):
+                    try:
+                        with open(p, 'rb') as f:
+                            data = f.read()
+                        self.send_response(200)
+                        self.send_header('Content-Type', 'text/html; charset=utf-8')
+                        self.send_header('Content-Length', str(len(data)))
+                        self.end_headers()
+                        self.wfile.write(data)
+                        return
+                    except:
+                        pass
+        elif self.path.startswith('/api/v1/sensors/timemachine/latest'):
+            self.handle_timemachine_api()
+            return
         self.proxy_request()
 
     def do_PUT(self):

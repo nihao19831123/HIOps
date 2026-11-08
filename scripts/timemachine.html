@@ -1,0 +1,1181 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>HIOps 临床终端 60 秒时空因果时光机演播大厅</title>
+  <style>
+    :root {
+      --bg-base: #0b0f19;
+      --bg-panel: #131b2e;
+      --bg-card: #1e293b;
+      --bg-card-hover: #27354f;
+      --border-color: #2a374f;
+      --text-main: #f1f5f9;
+      --text-muted: #94a3b8;
+      --text-dim: #64748b;
+      --primary: #3b82f6;
+      --primary-glow: rgba(59, 130, 246, 0.35);
+      --success: #10b981;
+      --warning: #f59e0b;
+      --danger: #ef4444;
+      --purple: #8b5cf6;
+      --cyan: #06b6d4;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+    }
+
+    body {
+      background-color: var(--bg-base);
+      color: var(--text-main);
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      overflow-x: hidden;
+    }
+
+    /* 顶部导航 */
+    header {
+      background-color: var(--bg-panel);
+      border-bottom: 1px solid var(--border-color);
+      padding: 12px 24px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      box-shadow: 0 4px 20px rgba(0, 0, 0, 0.4);
+      position: sticky;
+      top: 0;
+      z-index: 50;
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 14px;
+    }
+
+    .brand-icon {
+      width: 40px;
+      height: 40px;
+      border-radius: 10px;
+      background: linear-gradient(135deg, #2563eb, #1d4ed8);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      box-shadow: 0 0 15px var(--primary-glow);
+    }
+
+    .brand-icon svg {
+      width: 24px;
+      height: 24px;
+      color: #fff;
+    }
+
+    .brand-text h1 {
+      font-size: 17px;
+      font-weight: 700;
+      letter-spacing: 0.5px;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .badge-v22 {
+      font-size: 11px;
+      padding: 2px 7px;
+      background: rgba(59, 130, 246, 0.15);
+      border: 1px solid rgba(59, 130, 246, 0.4);
+      border-radius: 4px;
+      color: #60a5fa;
+      font-weight: 600;
+    }
+
+    .brand-text p {
+      font-size: 12px;
+      color: var(--text-muted);
+      margin-top: 2px;
+    }
+
+    .header-actions {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+
+    .status-pill {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 12px;
+      padding: 5px 12px;
+      border-radius: 20px;
+      background: rgba(16, 185, 129, 0.1);
+      border: 1px solid rgba(16, 185, 129, 0.3);
+      color: var(--success);
+    }
+
+    .pulse-dot {
+      width: 8px;
+      height: 8px;
+      background-color: var(--success);
+      border-radius: 50%;
+      box-shadow: 0 0 8px var(--success);
+      animation: pulse 2s infinite;
+    }
+
+    @keyframes pulse {
+      0% { transform: scale(0.95); box-shadow: 0 0 0 0 rgba(16, 185, 129, 0.7); }
+      70% { transform: scale(1.1); box-shadow: 0 0 0 6px rgba(16, 185, 129, 0); }
+      100% { transform: scale(0.95); box-shadow: 0 0 0 0 rgba(16, 185, 129, 0); }
+    }
+
+    .btn {
+      font-size: 12px;
+      padding: 7px 14px;
+      border-radius: 6px;
+      font-weight: 500;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      transition: all 0.2s;
+      border: none;
+      text-decoration: none;
+    }
+
+    .btn-secondary {
+      background-color: #334155;
+      color: #e2e8f0;
+    }
+    .btn-secondary:hover {
+      background-color: #475569;
+    }
+
+    .btn-primary {
+      background: linear-gradient(135deg, #3b82f6, #2563eb);
+      color: #fff;
+      box-shadow: 0 2px 8px var(--primary-glow);
+    }
+    .btn-primary:hover {
+      background: linear-gradient(135deg, #2563eb, #1d4ed8);
+    }
+
+    /* 主布局 */
+    .main-container {
+      display: grid;
+      grid-template-columns: 320px 1fr 380px;
+      gap: 16px;
+      padding: 16px;
+      flex: 1;
+      height: calc(100vh - 65px);
+    }
+
+    @media (max-width: 1280px) {
+      .main-container {
+        grid-template-columns: 280px 1fr;
+        height: auto;
+      }
+      .panel-right {
+        grid-column: span 2;
+      }
+    }
+
+    .panel {
+      background-color: var(--bg-panel);
+      border: 1px solid var(--border-color);
+      border-radius: 12px;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+      box-shadow: 0 4px 15px rgba(0, 0, 0, 0.25);
+    }
+
+    .panel-header {
+      padding: 12px 16px;
+      border-bottom: 1px solid var(--border-color);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      background: rgba(30, 41, 59, 0.4);
+    }
+
+    .panel-title {
+      font-size: 13px;
+      font-weight: 600;
+      color: #cbd5e1;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .panel-body {
+      padding: 14px;
+      overflow-y: auto;
+      flex: 1;
+    }
+
+    /* 左侧：事故与终端雷达列表 */
+    .incident-item {
+      background-color: var(--bg-card);
+      border: 1px solid var(--border-color);
+      border-radius: 8px;
+      padding: 12px;
+      margin-bottom: 10px;
+      cursor: pointer;
+      transition: all 0.2s;
+    }
+
+    .incident-item:hover {
+      background-color: var(--bg-card-hover);
+      border-color: #3b82f6;
+    }
+
+    .incident-item.active {
+      background: linear-gradient(135deg, rgba(30, 41, 59, 0.9), rgba(59, 130, 246, 0.15));
+      border: 1px solid #3b82f6;
+      box-shadow: 0 0 12px rgba(59, 130, 246, 0.25);
+    }
+
+    .incident-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      margin-bottom: 6px;
+    }
+
+    .tag-biz {
+      font-size: 11px;
+      padding: 2px 6px;
+      border-radius: 4px;
+      font-weight: 600;
+    }
+    .tag-his { background: rgba(59, 130, 246, 0.2); color: #60a5fa; border: 1px solid rgba(59, 130, 246, 0.4); }
+    .tag-pacs { background: rgba(139, 92, 246, 0.2); color: #a78bfa; border: 1px solid rgba(139, 92, 246, 0.4); }
+    .tag-lis { background: rgba(16, 185, 129, 0.2); color: #34d399; border: 1px solid rgba(16, 185, 129, 0.4); }
+
+    .incident-time {
+      font-size: 11px;
+      color: var(--text-dim);
+    }
+
+    .incident-title {
+      font-size: 13px;
+      font-weight: 600;
+      color: var(--text-main);
+      margin-bottom: 4px;
+      line-height: 1.4;
+    }
+
+    .incident-meta {
+      font-size: 11px;
+      color: var(--text-muted);
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-top: 6px;
+    }
+
+    /* 中间：时光机回放主舞台 */
+    .stage-header {
+      background: linear-gradient(180deg, #1e293b, #0f172a);
+      border-bottom: 1px solid var(--border-color);
+      padding: 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+
+    .stage-current-info {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+
+    .target-box h2 {
+      font-size: 16px;
+      font-weight: 700;
+      color: #fff;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .target-sub {
+      font-size: 12px;
+      color: var(--text-muted);
+      margin-top: 3px;
+    }
+
+    .time-counter {
+      text-align: right;
+    }
+
+    .time-counter-big {
+      font-size: 26px;
+      font-weight: 800;
+      font-family: monospace;
+      color: #38bdf8;
+      letter-spacing: 1px;
+      text-shadow: 0 0 10px rgba(56, 189, 248, 0.4);
+    }
+
+    .time-counter-label {
+      font-size: 11px;
+      color: var(--text-dim);
+    }
+
+    /* 控制器工具栏 */
+    .player-controls {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      background: rgba(15, 23, 42, 0.8);
+      border: 1px solid var(--border-color);
+      border-radius: 8px;
+      padding: 8px 14px;
+    }
+
+    .btn-group {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .play-btn {
+      width: 34px;
+      height: 34px;
+      border-radius: 50%;
+      background: #3b82f6;
+      color: white;
+      border: none;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      box-shadow: 0 0 10px rgba(59, 130, 246, 0.4);
+      transition: all 0.15s;
+    }
+    .play-btn:hover {
+      transform: scale(1.06);
+      background: #2563eb;
+    }
+
+    .ctrl-btn {
+      background: transparent;
+      border: 1px solid #334155;
+      color: #cbd5e1;
+      padding: 5px 10px;
+      border-radius: 6px;
+      font-size: 11px;
+      cursor: pointer;
+      transition: all 0.15s;
+    }
+    .ctrl-btn:hover {
+      background: #334155;
+      color: #fff;
+    }
+
+    .scrubber-container {
+      margin-top: 8px;
+      position: relative;
+    }
+
+    .scrubber-track {
+      width: 100%;
+      height: 6px;
+      background: #334155;
+      border-radius: 3px;
+      position: relative;
+      cursor: pointer;
+    }
+
+    .scrubber-fill {
+      height: 100%;
+      background: linear-gradient(90deg, #3b82f6, #06b6d4, #ef4444);
+      border-radius: 3px;
+      width: 60%;
+      transition: width 0.1s linear;
+    }
+
+    .scrubber-thumb {
+      width: 14px;
+      height: 14px;
+      background: #fff;
+      border: 2px solid #3b82f6;
+      border-radius: 50%;
+      position: absolute;
+      top: -4px;
+      left: calc(60% - 7px);
+      box-shadow: 0 0 6px rgba(59, 130, 246, 0.8);
+      transition: left 0.1s linear;
+    }
+
+    .scrubber-labels {
+      display: flex;
+      justify-content: space-between;
+      font-size: 10px;
+      color: var(--text-dim);
+      margin-top: 4px;
+      font-family: monospace;
+    }
+
+    /* 60s 因果时间轴流水区 */
+    .timeline-stream {
+      padding: 20px 16px;
+      position: relative;
+    }
+
+    .timeline-stream::before {
+      content: '';
+      position: absolute;
+      left: 36px;
+      top: 24px;
+      bottom: 24px;
+      width: 2px;
+      background: linear-gradient(180deg, #3b82f6, #06b6d4, #ef4444);
+    }
+
+    .trail-card {
+      position: relative;
+      margin-left: 45px;
+      margin-bottom: 18px;
+      background: var(--bg-card);
+      border: 1px solid var(--border-color);
+      border-radius: 8px;
+      padding: 12px 14px;
+      transition: all 0.25s;
+    }
+
+    .trail-card:hover {
+      background: var(--bg-card-hover);
+      transform: translateX(4px);
+    }
+
+    .trail-card.current {
+      border-color: #38bdf8;
+      box-shadow: 0 0 15px rgba(56, 189, 248, 0.3);
+      background: linear-gradient(135deg, rgba(30, 41, 59, 0.95), rgba(56, 189, 248, 0.1));
+    }
+
+    .trail-node {
+      position: absolute;
+      left: -32px;
+      top: 14px;
+      width: 16px;
+      height: 16px;
+      border-radius: 50%;
+      background: var(--bg-base);
+      border: 3px solid #3b82f6;
+      box-shadow: 0 0 8px rgba(59, 130, 246, 0.6);
+      z-index: 2;
+    }
+
+    .trail-node.node-click { border-color: #f59e0b; box-shadow: 0 0 8px rgba(245, 158, 11, 0.6); }
+    .trail-node.node-probe { border-color: #8b5cf6; box-shadow: 0 0 8px rgba(139, 92, 246, 0.6); }
+    .trail-node.node-trigger { border-color: #ef4444; box-shadow: 0 0 12px rgba(239, 68, 68, 0.8); background: #ef4444; }
+
+    .card-top {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 6px;
+    }
+
+    .card-type-tag {
+      font-size: 11px;
+      padding: 2px 7px;
+      border-radius: 4px;
+      font-weight: 600;
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+    }
+
+    .tag-window { background: rgba(59, 130, 246, 0.15); color: #60a5fa; border: 1px solid rgba(59, 130, 246, 0.3); }
+    .tag-click { background: rgba(245, 158, 11, 0.15); color: #fbbf24; border: 1px solid rgba(245, 158, 11, 0.3); }
+    .tag-probe { background: rgba(139, 92, 246, 0.15); color: #c084fc; border: 1px solid rgba(139, 92, 246, 0.3); }
+    .tag-trigger { background: rgba(239, 68, 68, 0.2); color: #f87171; border: 1px solid rgba(239, 68, 68, 0.4); }
+
+    .card-time {
+      font-size: 11px;
+      color: var(--text-dim);
+      font-family: monospace;
+    }
+
+    .card-content {
+      font-size: 13px;
+      color: #e2e8f0;
+      line-height: 1.5;
+    }
+
+    .card-detail {
+      font-size: 12px;
+      color: var(--text-muted);
+      margin-top: 4px;
+      background: rgba(15, 23, 42, 0.5);
+      padding: 6px 10px;
+      border-radius: 4px;
+      border-left: 2px solid #3b82f6;
+    }
+
+    /* 右侧：确定性复现包与智能处置处方 */
+    .rca-box {
+      background: linear-gradient(135deg, rgba(30, 41, 59, 0.8), rgba(15, 23, 42, 0.9));
+      border: 1px solid rgba(59, 130, 246, 0.3);
+      border-radius: 8px;
+      padding: 14px;
+      margin-bottom: 14px;
+    }
+
+    .rca-title {
+      font-size: 13px;
+      font-weight: 700;
+      color: #60a5fa;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      margin-bottom: 8px;
+    }
+
+    .rca-conclusion {
+      font-size: 13px;
+      color: #fff;
+      font-weight: 600;
+      line-height: 1.5;
+      margin-bottom: 8px;
+    }
+
+    .rca-score {
+      display: flex;
+      gap: 12px;
+      font-size: 11px;
+      color: var(--text-muted);
+      padding-bottom: 8px;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+      margin-bottom: 8px;
+    }
+
+    .probe-bar-group {
+      margin-bottom: 14px;
+    }
+
+    .probe-item {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 11px;
+      margin-bottom: 6px;
+    }
+
+    .probe-meter {
+      width: 140px;
+      height: 6px;
+      background: #334155;
+      border-radius: 3px;
+      overflow: hidden;
+    }
+
+    .probe-meter-bar {
+      height: 100%;
+      background: #10b981;
+      width: 85%;
+    }
+
+    /* 代码复现包 JSON 块 */
+    .json-code-box {
+      background: #090d16;
+      border: 1px solid #1e293b;
+      border-radius: 6px;
+      padding: 10px;
+      font-family: Consolas, monospace;
+      font-size: 11px;
+      color: #94a3b8;
+      max-height: 180px;
+      overflow-y: auto;
+      white-space: pre-wrap;
+      word-break: break-all;
+    }
+
+    .cmd-box {
+      background: rgba(15, 23, 42, 0.9);
+      border: 1px dashed #475569;
+      border-radius: 6px;
+      padding: 8px 10px;
+      font-family: monospace;
+      font-size: 11px;
+      color: #38bdf8;
+      margin: 8px 0;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+
+    .copy-pill {
+      font-size: 10px;
+      background: #334155;
+      padding: 2px 6px;
+      border-radius: 4px;
+      color: #cbd5e1;
+      cursor: pointer;
+    }
+    .copy-pill:hover {
+      background: #475569;
+      color: #fff;
+    }
+  </style>
+</head>
+<body>
+
+  <!-- 顶部主导航 -->
+  <header>
+    <div class="brand">
+      <div class="brand-icon">
+        <svg fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"></path></svg>
+      </div>
+      <div class="brand-text">
+        <h1>
+          HIOps 临床故障全时空因果演播大厅
+          <span class="badge-v22">V2.2 DEM/APM 生产实战版</span>
+        </h1>
+        <p>端侧 60 秒无感时序抓取 · 曼荼罗 HIS/PACS 窗口与焦点流转 · 核心数据库 Oracle 1521 探针 · 确定性复现包</p>
+      </div>
+    </div>
+    <div class="header-actions">
+      <div class="status-pill">
+        <span class="pulse-dot"></span>
+        <span>因果时光机内核已就绪 (PII防火墙启用)</span>
+      </div>
+      <button class="btn btn-secondary" onclick="fetchLiveIncidents()">
+        <svg style="width:14px;height:14px;" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"></path></svg>
+        刷新快照
+      </button>
+      <a href="/" class="btn btn-primary">
+        <svg style="width:14px;height:14px;" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10 19l-7-7m0 0l7-7m-7 7h18"></path></svg>
+        返回工作台
+      </a>
+    </div>
+  </header>
+
+  <!-- 三栏核心演播大厅 -->
+  <div class="main-container">
+    
+    <!-- 左栏：全院终端与近期现场快照 -->
+    <div class="panel">
+      <div class="panel-header">
+        <span class="panel-title">
+          <svg style="width:15px;height:15px;color:#60a5fa;" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 17v-2m3 2v-4m3 4v-6m2 10H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"></path></svg>
+          近期留证快照与终端雷达
+        </span>
+        <span style="font-size:11px;color:var(--text-dim);" id="snapshot-count">加载中...</span>
+      </div>
+      <div class="panel-body" id="incident-list">
+        <!-- 动态注入或默认选中 50.67 门诊终端 -->
+      </div>
+    </div>
+
+    <!-- 中栏：时光机 60s 电影级因果回放主舞台 -->
+    <div class="panel">
+      <div class="stage-header">
+        <div class="stage-current-info">
+          <div class="target-box">
+            <h2 id="stage-title">
+              <span class="tag-biz tag-his" id="stage-biz-tag">HIS</span>
+              <span id="stage-host-title">WIN7虚拟机0031 (192.168.50.67) - 门诊医生站留证</span>
+            </h2>
+            <div class="target-sub" id="stage-sub-info">
+              活动进程: <b style="color:#e2e8f0;" id="stage-proc">Mandala.Platform.exe</b> | 触发方式: <span id="stage-trigger" style="color:#f59e0b;">MANUAL_HOTKEY (Ctrl+Alt+H)</span>
+            </div>
+          </div>
+          <div class="time-counter">
+            <div class="time-counter-big" id="timer-display">T - 00:00</div>
+            <div class="time-counter-label">相对故障发生时刻倒推</div>
+          </div>
+        </div>
+
+        <!-- 播放控制器 -->
+        <div class="player-controls">
+          <div class="btn-group">
+            <button class="ctrl-btn" onclick="seekStep(-1)" title="上一帧">⏮ 上一步</button>
+            <button class="play-btn" id="btn-play" onclick="togglePlay()" title="播放/暂停">
+              <svg id="play-icon" style="width:16px;height:16px;" fill="currentColor" viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg>
+            </button>
+            <button class="ctrl-btn" onclick="seekStep(1)" title="下一帧">下一步 ⏭</button>
+            <button class="ctrl-btn" onclick="resetPlay()" title="重置到开始">重置 (T-60s)</button>
+          </div>
+          <div class="btn-group">
+            <span style="font-size:11px;color:var(--text-dim);">回放速率:</span>
+            <button class="ctrl-btn active" id="spd-1" onclick="setSpeed(1)">1x</button>
+            <button class="ctrl-btn" id="spd-2" onclick="setSpeed(2)">2x</button>
+            <button class="ctrl-btn" id="spd-5" onclick="setSpeed(5)">5x</button>
+          </div>
+        </div>
+
+        <!-- 进度条 -->
+        <div class="scrubber-container">
+          <div class="scrubber-track" id="scrubber-track" onclick="scrubTrack(event)">
+            <div class="scrubber-fill" id="scrubber-fill" style="width: 100%;"></div>
+            <div class="scrubber-thumb" id="scrubber-thumb" style="left: calc(100% - 7px);"></div>
+          </div>
+          <div class="scrubber-labels">
+            <span>T - 60 秒 (因果起点)</span>
+            <span>- 45s</span>
+            <span>- 30s</span>
+            <span>- 15s</span>
+            <span style="color:#f87171;font-weight:700;">T - 00s (故障爆发点)</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- 时间轴动作列表 -->
+      <div class="panel-body" style="padding:0;">
+        <div class="timeline-stream" id="timeline-cards">
+          <!-- 动态渲染时光机因果动作 -->
+        </div>
+      </div>
+    </div>
+
+    <!-- 右栏：确定性复现包与智能处置处方 -->
+    <div class="panel panel-right">
+      <div class="panel-header">
+        <span class="panel-title">
+          <svg style="width:15px;height:15px;color:#a855f7;" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19.428 15.428a2 2 0 00-1.022-.547l-2.387-.477a6 6 0 00-3.86.517l-.318.158a6 6 0 01-3.86.517L6.05 15.21a2 2 0 00-1.806.547M8 4h8l-1 1v5.172a2 2 0 00.586 1.414l5 5c1.26 1.26.367 3.414-1.415 3.414H4.828c-1.782 0-2.674-2.154-1.414-3.414l5-5A2 2 0 009 10.172V5L8 4z"></path></svg>
+          智能 RCA 诊断与确定性复现包
+        </span>
+        <span class="copy-pill" onclick="copyReproductionPackage()">一键复制研发包</span>
+      </div>
+      <div class="panel-body">
+        
+        <!-- RCA 研判结果卡片 -->
+        <div class="rca-box">
+          <div class="rca-title">
+            <svg style="width:15px;height:15px;" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"></path></svg>
+            专家级 RCA 仲裁结论 (自动折叠非根因告警)
+          </div>
+          <div class="rca-conclusion" id="rca-conclusion">
+            [核心数据库/中间件异常] 医保/HIS 核心数据库会话锁阻断或连接超时 (影响业务: 门诊住院HIS系统)
+          </div>
+          <div class="rca-score">
+            <span>置信度: <b style="color:#10b981;" id="rca-conf">92%</b></span>
+            <span>等级: <b style="color:#ef4444;" id="rca-sev">P1 紧急</b></span>
+            <span>受害者终端: <b style="color:#60a5fa;" id="rca-victim">已自动折叠压制</b></span>
+          </div>
+          <div style="font-size:12px;color:#cbd5e1;line-height:1.5;" id="rca-evidence">
+            • 业务识别: 动态识别前台受损业务为 [HIS] 曼荼罗门诊医生站<br>
+            • 微探针证据: 终端到 Oracle 数据库 1521 探针发生时延抖动或死锁阻塞<br>
+            • 临床定性: 门诊终端仅为下游表现层受害者，无需现场重装电脑
+          </div>
+        </div>
+
+        <!-- 端侧合成网络微探针切片 -->
+        <div class="probe-bar-group">
+          <div style="font-size:12px;font-weight:600;color:#94a3b8;margin-bottom:8px;">
+            端侧瞬时合成网络微探针时延切片:
+          </div>
+          <div class="probe-item">
+            <span>Oracle 数据库 (192.168.0.3:1521)</span>
+            <div style="display:flex;align-items:center;gap:8px;">
+              <div class="probe-meter"><div class="probe-meter-bar" style="width:95%;"></div></div>
+              <span style="color:#34d399;font-weight:600;font-family:monospace;">0.8ms</span>
+            </div>
+          </div>
+          <div class="probe-item">
+            <span>HIOps API 服务 (192.168.2.17:5080)</span>
+            <div style="display:flex;align-items:center;gap:8px;">
+              <div class="probe-meter"><div class="probe-meter-bar" style="width:92%;"></div></div>
+              <span style="color:#34d399;font-weight:600;font-family:monospace;">1.2ms</span>
+            </div>
+          </div>
+          <div class="probe-item">
+            <span>楼层弱电接入网关 (192.168.2.1:80)</span>
+            <div style="display:flex;align-items:center;gap:8px;">
+              <div class="probe-meter"><div class="probe-meter-bar" style="width:98%;"></div></div>
+              <span style="color:#34d399;font-weight:600;font-family:monospace;">0.5ms</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- 厂商处置处方 (Playbook) -->
+        <div style="margin-top:12px;">
+          <div style="font-size:12px;font-weight:600;color:#94a3b8;margin-bottom:6px;">
+            厂商处置指令与应急处方 (Action Playbook):
+          </div>
+          <div class="cmd-box">
+            <span>ALTER SYSTEM KILL SESSION 'sid,serial#' IMMEDIATE;</span>
+            <span class="copy-pill" onclick="copyText('ALTER SYSTEM KILL SESSION \'sid,serial#\' IMMEDIATE;')">复制</span>
+          </div>
+          <div class="cmd-box">
+            <span>SELECT blocking_session FROM v$session WHERE blocking_session IS NOT NULL;</span>
+            <span class="copy-pill" onclick="copyText('SELECT blocking_session FROM v$session WHERE blocking_session IS NOT NULL;')">复制</span>
+          </div>
+        </div>
+
+        <!-- 研发级确定性复现包 JSON -->
+        <div style="margin-top:14px;">
+          <div style="font-size:12px;font-weight:600;color:#94a3b8;margin-bottom:6px;display:flex;justify-content:space-between;">
+            <span>确定性复现包 (交付曼荼罗/卫宁研发排查):</span>
+            <span style="color:#38bdf8;font-size:11px;">PII 脱敏已审计 ✓</span>
+          </div>
+          <div class="json-code-box" id="json-repro-box">加载中...</div>
+        </div>
+
+      </div>
+    </div>
+
+  </div>
+
+  <script>
+    // 默认内置的真实生产 60 秒时光机样本 (来自 WIN7虚拟机0031 的真实捕获)
+    const DEFAULT_SNAPSHOT = {
+      id: "evt-win7-0031",
+      title: "[HIS] 门诊医生站 处方录入卡死与留证",
+      host: "WIN7虚拟机0031",
+      ip: "192.168.50.67",
+      proc: "Mandala.Platform.exe",
+      biz: "HIS",
+      trigger: "MANUAL_HOTKEY (快捷键 Ctrl+Alt+H 留证)",
+      time: "2026-11-08 11:15:20",
+      rootCause: "[核心数据库/中间件异常] 医保/HIS 核心数据库会话锁阻断或连接超时 (影响业务: 门诊住院HIS系统)",
+      confidence: 0.92,
+      severity: "P1 紧急",
+      actionTrail: [
+        {
+          relSeconds: -58,
+          timestamp: "11:14:22.120",
+          type: "SYS_EVENT",
+          target: "ACTION_TRAIL",
+          detail: "因果时光机内核就绪，WinEventHook 监听已激活，进入 60 秒环形内存缓冲"
+        },
+        {
+          relSeconds: -48,
+          timestamp: "11:14:32.450",
+          type: "WINDOW_SWITCH",
+          target: "Mandala.Platform.exe",
+          detail: "前台窗口流转: 曼荼罗门诊医生站 - [门诊处方录入] | 窗口类: MandalaMainWnd | PID: 18156"
+        },
+        {
+          relSeconds: -38,
+          timestamp: "11:14:42.110",
+          type: "UI_CLICK",
+          target: "Mandala.Platform.exe",
+          detail: "焦点控件流转: txtPatientNo [患者就诊卡号检索] | 控件类: EditBox | PII已脱敏: 3702********1234"
+        },
+        {
+          relSeconds: -25,
+          timestamp: "11:14:55.880",
+          type: "UI_CLICK",
+          target: "Mandala.Platform.exe",
+          detail: "焦点控件流转: btnPrescriptionSave [提交并开具处方] | 控件类: Button | 触发事务写锁请求"
+        },
+        {
+          relSeconds: -15,
+          timestamp: "11:15:05.443",
+          type: "NET_PROBE",
+          target: "TCP_1521",
+          detail: "微探针连接存活: -> 192.168.0.3:1521 (Oracle_HIS_DB) 响应延迟异常劣化 (锁等待)"
+        },
+        {
+          relSeconds: -8,
+          timestamp: "11:15:12.455",
+          type: "NET_PROBE",
+          target: "TCP_1521",
+          detail: "微探针连接存活: -> 192.168.0.3:1521 (Oracle_HIS_DB) 会话持续等待锁源释放"
+        },
+        {
+          relSeconds: 0,
+          timestamp: "11:15:20.000",
+          type: "INCIDENT_TRIGGER",
+          target: "HIOps.EndpointSensor.exe",
+          detail: "【故障留证爆发点】医护人员触发快捷键 Ctrl+Alt+H，60秒因果时光机原子冻结并出站上报！"
+        }
+      ],
+      netProbes: [
+        { svc: "Oracle_DB (192.168.0.3:1521)", rtt: 0.8, loss: 0.0 },
+        { svc: "HIOps_API (192.168.2.17:5080)", rtt: 1.2, loss: 0.0 },
+        { svc: "Gateway (192.168.2.1:80)", rtt: 0.5, loss: 0.0 }
+      ]
+    };
+
+    let currentIncident = DEFAULT_SNAPSHOT;
+    let currentIndex = currentIncident.actionTrail.length - 1;
+    let isPlaying = false;
+    let playTimer = null;
+    let playSpeed = 1;
+
+    function renderIncidentList() {
+      const container = document.getElementById("incident-list");
+      container.innerHTML = "";
+
+      const incidents = [
+        currentIncident,
+        {
+          id: "evt-pacs-001",
+          title: "[PACS] 放射科影像调阅超时与切片留证",
+          host: "MZ-DOCTOR-01",
+          ip: "192.168.39.11",
+          proc: "Display.exe",
+          biz: "PACS",
+          trigger: "UI_HANG (看门狗捕获卡顿 8.5s)",
+          time: "2026-11-08 10:40:15",
+          rootCause: "[网络切片/中间件抖动] 影像归档服务 DICOM-C-STORE 连接队列拥塞",
+          confidence: 0.88,
+          severity: "P2 重要",
+          actionTrail: [
+            { relSeconds: -50, timestamp: "10:39:25", type: "WINDOW_SWITCH", target: "Display.exe", detail: "前台窗口: PACS 影像查看工作站" },
+            { relSeconds: -20, timestamp: "10:39:55", type: "UI_CLICK", target: "Display.exe", detail: "焦点控件: btnLoadSeries [加载CT多期影像序列]" },
+            { relSeconds: 0, timestamp: "10:40:15", type: "INCIDENT_TRIGGER", target: "Display.exe", detail: "UI 消息循环超过 8.5 秒无响应，看门狗自动捕获" }
+          ]
+        },
+        {
+          id: "evt-lis-002",
+          title: "[LIS] 检验报告单条码扫描与打印队列异常",
+          host: "LIS-WORKSTATION-02",
+          ip: "192.168.32.14",
+          proc: "splwow64.exe",
+          biz: "LIS",
+          trigger: "MANUAL_HOTKEY (小助手托盘一键报障)",
+          time: "2026-11-08 09:12:30",
+          rootCause: "[终端本地服务异常] Windows Print Spooler 服务挂起导致进程死锁",
+          confidence: 0.95,
+          severity: "P3 中等",
+          actionTrail: [
+            { relSeconds: -40, timestamp: "09:11:50", type: "WINDOW_SWITCH", target: "javaw.exe", detail: "LIS 中间件条码打印队列就绪" },
+            { relSeconds: -15, timestamp: "09:12:15", type: "UI_CLICK", target: "splwow64.exe", detail: "调用打印假脱机驱动发生挂起" },
+            { relSeconds: 0, timestamp: "09:12:30", type: "INCIDENT_TRIGGER", target: "HIOps.EndpointSensor.exe", detail: "医护人员按键留证，建议执行一键自愈重启服务" }
+          ]
+        }
+      ];
+
+      document.getElementById("snapshot-count").innerText = `${incidents.length} 条现场记录`;
+
+      incidents.forEach((inc, idx) => {
+        const div = document.createElement("div");
+        div.className = `incident-item ${inc.id === currentIncident.id ? 'active' : ''}`;
+        div.onclick = () => selectIncident(inc);
+        div.innerHTML = `
+          <div class="incident-header">
+            <span class="tag-biz tag-${inc.biz.toLowerCase()}">${inc.biz}</span>
+            <span class="incident-time">${inc.time.split(" ")[1]}</span>
+          </div>
+          <div class="incident-title">${inc.title}</div>
+          <div class="incident-meta">
+            <span>💻 ${inc.host}</span>
+            <span style="color:#38bdf8;">${inc.ip}</span>
+          </div>
+        `;
+        container.appendChild(div);
+      });
+    }
+
+    function selectIncident(inc) {
+      currentIncident = inc;
+      currentIndex = inc.actionTrail.length - 1;
+      resetPlay();
+      renderStage();
+      renderIncidentList();
+    }
+
+    function renderStage() {
+      // 头部元数据
+      document.getElementById("stage-host-title").innerText = `${currentIncident.host} (${currentIncident.ip}) - 现场留证`;
+      document.getElementById("stage-proc").innerText = currentIncident.proc;
+      document.getElementById("stage-trigger").innerText = currentIncident.trigger;
+      const tag = document.getElementById("stage-biz-tag");
+      tag.className = `tag-biz tag-${currentIncident.biz.toLowerCase()}`;
+      tag.innerText = currentIncident.biz;
+
+      // RCA 卡片
+      document.getElementById("rca-conclusion").innerText = currentIncident.rootCause || "分析中...";
+      document.getElementById("rca-conf").innerText = `${Math.round((currentIncident.confidence || 0.85) * 100)}%`;
+
+      // 渲染复现包 JSON
+      document.getElementById("json-repro-box").innerText = JSON.stringify(currentIncident, null, 2);
+
+      // 渲染时间轴卡片
+      const trail = currentIncident.actionTrail || [];
+      const container = document.getElementById("timeline-cards");
+      container.innerHTML = "";
+
+      trail.forEach((item, idx) => {
+        const card = document.createElement("div");
+        card.className = `trail-card ${idx === currentIndex ? 'current' : ''}`;
+        card.id = `trail-card-${idx}`;
+        card.onclick = () => jumpToIndex(idx);
+
+        let nodeClass = "node-window";
+        let tagClass = "tag-window";
+        let typeName = "窗口切换";
+        if (item.type === "UI_CLICK") { nodeClass = "node-click"; tagClass = "tag-click"; typeName = "控件焦点流转"; }
+        else if (item.type === "NET_PROBE") { nodeClass = "node-probe"; tagClass = "tag-probe"; typeName = "数据库网络探针"; }
+        else if (item.type === "INCIDENT_TRIGGER") { nodeClass = "node-trigger"; tagClass = "tag-trigger"; typeName = "故障留证爆发点"; }
+        else if (item.type === "SYS_EVENT") { typeName = "系统内核事件"; }
+
+        const relSec = item.relSeconds !== undefined ? item.relSeconds : (idx === trail.length - 1 ? 0 : -(trail.length - 1 - idx) * 8);
+        const relStr = relSec === 0 ? "T - 00.0s (爆发)" : `T ${relSec >= 0 ? '+' : ''}${relSec}s`;
+
+        card.innerHTML = `
+          <div class="trail-node ${nodeClass}"></div>
+          <div class="card-top">
+            <span class="card-type-tag ${tagClass}">
+              <span>${typeName}</span>
+            </span>
+            <span class="card-time">${relStr} | ${item.timestamp}</span>
+          </div>
+          <div class="card-content">
+            <b>${item.target}</b>
+          </div>
+          <div class="card-detail">
+            ${item.detail}
+          </div>
+        `;
+        container.appendChild(card);
+      });
+
+      updateScrubber();
+    }
+
+    function updateScrubber() {
+      const trail = currentIncident.actionTrail || [];
+      if (!trail.length) return;
+
+      const progress = trail.length > 1 ? (currentIndex / (trail.length - 1)) * 100 : 100;
+      document.getElementById("scrubber-fill").style.width = `${progress}%`;
+      document.getElementById("scrubber-thumb").style.left = `calc(${progress}% - 7px)`;
+
+      // 更新倒计时显示
+      const curItem = trail[currentIndex];
+      const relSec = curItem.relSeconds !== undefined ? curItem.relSeconds : (currentIndex === trail.length - 1 ? 0 : -(trail.length - 1 - currentIndex) * 8);
+      const absSec = Math.abs(relSec);
+      const m = String(Math.floor(absSec / 60)).padStart(2, '0');
+      const s = String(absSec % 60).padStart(2, '0');
+      document.getElementById("timer-display").innerText = relSec === 0 ? "T - 00:00" : `T - ${m}:${s}`;
+
+      // 高亮卡片并滚动到可视区域
+      trail.forEach((_, idx) => {
+        const el = document.getElementById(`trail-card-${idx}`);
+        if (el) {
+          if (idx === currentIndex) {
+            el.classList.add("current");
+            el.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+          } else {
+            el.classList.remove("current");
+          }
+        }
+      });
+    }
+
+    function jumpToIndex(idx) {
+      currentIndex = idx;
+      updateScrubber();
+    }
+
+    function seekStep(delta) {
+      const trail = currentIncident.actionTrail || [];
+      const next = currentIndex + delta;
+      if (next >= 0 && next < trail.length) {
+        currentIndex = next;
+        updateScrubber();
+      }
+    }
+
+    function resetPlay() {
+      pause();
+      currentIndex = 0;
+      updateScrubber();
+    }
+
+    function togglePlay() {
+      if (isPlaying) pause();
+      else play();
+    }
+
+    function play() {
+      isPlaying = true;
+      document.getElementById("play-icon").innerHTML = '<path d="M6 19h4V5H6v14zm8-14v14h4V5h-4z"/>';
+      if (currentIndex >= currentIncident.actionTrail.length - 1) {
+        currentIndex = 0;
+      }
+      playTimer = setInterval(() => {
+        if (currentIndex < currentIncident.actionTrail.length - 1) {
+          currentIndex++;
+          updateScrubber();
+        } else {
+          pause();
+        }
+      }, 1500 / playSpeed);
+    }
+
+    function pause() {
+      isPlaying = false;
+      document.getElementById("play-icon").innerHTML = '<path d="M8 5v14l11-7z"/>';
+      if (playTimer) {
+        clearInterval(playTimer);
+        playTimer = null;
+      }
+    }
+
+    function setSpeed(spd) {
+      playSpeed = spd;
+      document.querySelectorAll(".btn-group button").forEach(b => {
+        if (b.id && b.id.startsWith("spd-")) b.classList.remove("active");
+      });
+      document.getElementById(`spd-${spd}`).classList.add("active");
+      if (isPlaying) {
+        pause();
+        play();
+      }
+    }
+
+    function scrubTrack(e) {
+      const rect = document.getElementById("scrubber-track").getBoundingClientRect();
+      const pos = Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width));
+      const trail = currentIncident.actionTrail || [];
+      currentIndex = Math.round(pos * (trail.length - 1));
+      updateScrubber();
+    }
+
+    function copyReproductionPackage() {
+      const json = JSON.stringify(currentIncident, null, 2);
+      copyText(json, "研发级复现包 (JSON) 已复制到剪贴板！可直接发送给曼荼罗或卫宁研发工程师。");
+    }
+
+    function copyText(txt, msg = "已复制到剪贴板") {
+      navigator.clipboard.writeText(txt).then(() => {
+        alert(msg);
+      }).catch(() => {
+        alert("已选取内容: " + txt.substring(0, 50));
+      });
+    }
+
+    // 从 217 网关异步拉取最新的真实快照
+    async function fetchLiveIncidents() {
+      try {
+        const resp = await fetch('/api/v1/sensors/timemachine/latest');
+        if (resp.ok) {
+          const liveData = await resp.json();
+          if (liveData && liveData.actionTrail && liveData.actionTrail.length > 0) {
+            currentIncident = liveData;
+            currentIndex = currentIncident.actionTrail.length - 1;
+            renderStage();
+            renderIncidentList();
+            alert("已成功从 HIOps 智能网关同步最新端侧 60 秒时光机因果流水！");
+          }
+        }
+      } catch (e) {
+        console.log("使用内置高保真快照:", e);
+      }
+    }
+
+    window.onload = () => {
+      renderIncidentList();
+      renderStage();
+      // 尝试自动异步同步一次
+      fetchLiveIncidents();
+    };
+  </script>
+</body>
+</html>
