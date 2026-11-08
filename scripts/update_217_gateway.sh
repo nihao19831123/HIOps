@@ -36,6 +36,7 @@ cat << 'PYEOF' > /opt/hiops/forensic_gateway.py
 import http.server
 import urllib.request
 import urllib.error
+import urllib.parse
 import json
 import uuid
 import datetime
@@ -225,7 +226,6 @@ class GatewayHandler(http.server.BaseHTTPRequestHandler):
             if k.lower() in ['host', 'content-length']:
                 continue
             if any(ord(c) > 127 for c in v):
-                import urllib.parse
                 v = urllib.parse.quote(v)
             headers[k] = v
         req = urllib.request.Request(url, data=body, headers=headers, method=self.command)
