@@ -189,11 +189,11 @@ namespace HIOps.EndpointSensor
         {
             string combined = string.Format("{0} {1}", title ?? string.Empty, process ?? string.Empty).ToLowerInvariant();
             if (Regex.IsMatch(combined, @"emg|急诊|分诊|抢救|留观|绿通")) return "EMG";
-            if (Regex.IsMatch(combined, @"pacs|dcm|影像|放射|超声|ct|mri|dicom")) return "PACS";
+            if (Regex.IsMatch(combined, @"pacs|dcm|影像|放射|超声|ct|mri|dicom|display")) return "PACS";
             if (Regex.IsMatch(combined, @"emr|病历|病程|病案")) return "EMR";
             if (Regex.IsMatch(combined, @"lis|检验|标本|化验|血常规")) return "LIS";
             if (Regex.IsMatch(combined, @"yb|医保|结算|统筹")) return "YB";
-            if (Regex.IsMatch(combined, @"his|门诊|住院|医生站|挂号|收费|处方|医嘱|护士站")) return "HIS";
+            if (Regex.IsMatch(combined, @"his|门诊|住院|医生站|挂号|收费|处方|医嘱|护士站|mandala|曼荼罗")) return "HIS";
             return "CLINICAL_WS";
         }
 

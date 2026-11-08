@@ -40,49 +40,73 @@ namespace HIOps.EndpointSensor.Watchdogs
         public UiHangWatchdogWorker()
         {
             _targetProcesses = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            _targetProcesses.Add("Mandala.Platform");
+            _targetProcesses.Add("Mandala");
+            _targetProcesses.Add("Display");
+            _targetProcesses.Add("javaw");
+            _targetProcesses.Add("java");
+            _targetProcesses.Add("his_clinic");
+            _targetProcesses.Add("pacs_viewer");
             _targetProcesses.Add("HIS");
             _targetProcesses.Add("EMR");
             _targetProcesses.Add("LIS");
             _targetProcesses.Add("PACSViewer");
+            _targetProcesses.Add("PACS");
             _targetProcesses.Add("ClinicClient");
         }
 
         public void CheckAllTargets()
         {
-            foreach (var proc in Process.GetProcesses())
+            Process[] procs = null;
+            try
             {
-                try
+                procs = Process.GetProcesses();
+                foreach (var proc in procs)
                 {
-                    if (!_targetProcesses.Contains(proc.ProcessName)) continue;
-                    IntPtr hWnd = proc.MainWindowHandle;
-                    if (hWnd == IntPtr.Zero) continue;
-
-                    var sw = Stopwatch.StartNew();
-                    UIntPtr lpdwResult;
-                    IntPtr result = SendMessageTimeout(
-                        hWnd,
-                        WM_NULL,
-                        IntPtr.Zero,
-                        IntPtr.Zero,
-                        SMTO_ABORTIFHUNG,
-                        TIMEOUT_MS,
-                        out lpdwResult);
-                    sw.Stop();
-
-                    if (result == IntPtr.Zero && IsHungAppWindow(hWnd))
+                    try
                     {
-                        var titleSb = new StringBuilder(256);
-                        GetWindowText(hWnd, titleSb, 256);
-                        string title = titleSb.ToString();
+                        if (!_targetProcesses.Contains(proc.ProcessName)) continue;
+                        IntPtr hWnd = proc.MainWindowHandle;
+                        if (hWnd == IntPtr.Zero) continue;
 
-                        if (OnHangDetected != null)
+                        var sw = Stopwatch.StartNew();
+                        UIntPtr lpdwResult;
+                        IntPtr result = SendMessageTimeout(
+                            hWnd,
+                            WM_NULL,
+                            IntPtr.Zero,
+                            IntPtr.Zero,
+                            SMTO_ABORTIFHUNG,
+                            TIMEOUT_MS,
+                            out lpdwResult);
+                        sw.Stop();
+
+                        if (result == IntPtr.Zero && IsHungAppWindow(hWnd))
                         {
-                            OnHangDetected(proc, hWnd, title, (int)sw.ElapsedMilliseconds);
+                            var titleSb = new StringBuilder(256);
+                            GetWindowText(hWnd, titleSb, 256);
+                            string title = titleSb.ToString();
+
+                            if (OnHangDetected != null)
+                            {
+                                OnHangDetected(proc, hWnd, title, (int)sw.ElapsedMilliseconds);
+                            }
                         }
                     }
+                    catch
+                    {
+                    }
                 }
-                catch
+            }
+            catch { }
+            finally
+            {
+                if (procs != null)
                 {
+                    foreach (var p in procs)
+                    {
+                        try { p.Dispose(); } catch { }
+                    }
                 }
             }
         }

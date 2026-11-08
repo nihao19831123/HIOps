@@ -34,10 +34,14 @@ namespace HIOps.EndpointSensor
                 Application.SetCompatibleTextRenderingDefault(false);
 
                 // 初始化核心组件
-                var ringBuffer = new ActionTrailRingBuffer(capacity: 50);
+                var ringBuffer = new ActionTrailRingBuffer(capacity: 60);
                 var netProbe = new SyntheticNetProbe();
                 var spooler = new OfflineSpooler();
                 var orchestrator = new ForensicOrchestrator(ringBuffer, netProbe, spooler);
+
+                // 启动 60 秒因果时光机实时轨迹追踪器 (前台窗口流转、医疗控件焦点与网络时序跃迁)
+                var actionTracker = new ActionTrailTracker(ringBuffer);
+                actionTracker.Start();
 
                 // 启动 30s 周期性遥测心跳工作器 (上报 CPU/内存/磁盘/健康画像至 HIOps 平台)
                 var heartbeatWorker = new HeartbeatWorker();
@@ -81,6 +85,8 @@ namespace HIOps.EndpointSensor
                     Application.Run();
                 }
 
+                actionTracker.Dispose();
+                watchdogTimer.Dispose();
                 heartbeatWorker.Dispose();
                 crashWatcher.Dispose();
             }
