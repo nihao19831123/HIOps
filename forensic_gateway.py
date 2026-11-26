@@ -243,6 +243,24 @@ HOSPITAL_CLIENT_DICT = {
         "cache_dir": "%LOCALAPPDATA%\\nwjs\\Cache",
         "draft_guard": "【急诊绿通优先护栏】若遇胸痛/卒中绿通危重患者，优先启用急诊应急手写处方单，后台同步恢复。",
     },
+    "OS_ENV": {
+        "name": "操作系统底座与基础设施",
+        "proc": "explorer.exe",
+        "install_dir": "C:\\Windows",
+        "launcher": "explorer.exe",
+        "direct_exe": "C:\\Windows\\explorer.exe",
+        "cache_dir": "%TEMP%",
+        "draft_guard": "【系统底座诊断护栏】非应用层业务崩溃，根因为操作系统底座核心组件挂死或资源枯竭。",
+    },
+    "CLINICAL_WS": {
+        "name": "通用临床工作站",
+        "proc": "ClinicalClient.exe",
+        "install_dir": "D:\\UISHIS",
+        "launcher": "D:\\UISHIS\\LiveUpdate.exe",
+        "direct_exe": "D:\\UISHIS\\his_clinic.exe",
+        "cache_dir": "%LOCALAPPDATA%\\ClinicalCache",
+        "draft_guard": "【临床业务防丢护栏】强制重启客户端前，提醒医生重登后核对当前未提交处方与医嘱。",
+    },
 }
 
 _ORACLE_PROTECTOR_LOCK = threading.Lock()
@@ -549,6 +567,7 @@ CODE_SYS_MAP = {
 def resolve_business_system(win_title, proc_name, code_hits=None):
     combined = f"{win_title or ''} {proc_name or ''}".lower()
     rules = [
+        (r"explorer|spoolsv|systemmemory|内存不足|资源管理器|假脱机", "OS_ENV", "操作系统底座与基础设施"),
         (r"emg|急诊|分诊|抢救|留观|绿通|sanshuyun", "EMG", "急诊临床信息系统"),
         (r"pacs|dcm|影像|放射|超声|ct|mri|dicom", "PACS", "医学影像PACS系统"),
         (r"emr|病历|病程|病案|mandala", "EMR", "电子病历系统"),
@@ -716,34 +735,86 @@ def perform_rca_and_playbook(host, ip, trigger, win_title, proc_name, ocr_error,
             "3. 代码热修复: 补充空引用防御判空 (if (obj == null) return;) 并增加 try-catch 事务回滚。",
         ]
     else:
-        root_cause = f"[终端本地应用卡死/单机异常] 进程 {proc_name} UI消息泵无响应 (业务: {biz_name})"
-        confidence = 0.78
-        severity = 4  # IncidentSeverity.P4
-        impact = "单台临床工作站卡顿 (P4) - 无全院蔓延"
-        category = "PC"
-        evidence = [
-            f"1. [业务绑定]: [{biz_code}] {biz_name}",
-            f"2. [Laya双脑硬仲裁]: {laya_res['brief']} (胜出责任方: {laya_res['winner']})",
-            f"3. [微探针排除]: 核心数据库与网关微探针全通，排除系统性网络/库故障",
-            f"4. [终端现场]: 进程 {proc_name} 消息队列阻塞，窗口: '{(win_title or '')[:50]}'",
-        ]
-        client_meta = HOSPITAL_CLIENT_DICT.get(biz_code, HOSPITAL_CLIENT_DICT["EMR"])
-        c_guard = client_meta["draft_guard"]
-        c_dir = client_meta["cache_dir"]
-        # 智能匹配: 优先拉起实际挂死的业务进程，绝不产生牛头不对马嘴的拉起指令
-        if proc_name and proc_name != "Unknown" and proc_name.lower().endswith(".exe"):
-            c_launch = f"桌面快捷方式 或 {client_meta.get('install_dir', 'D:')}\\{proc_name}"
-            launch_cmd = f'start "" "{c_launch}"' if "\\" in c_launch else f'重新打开桌面 [{biz_name}] 客户端'
+        p_low = (proc_name or "").lower()
+        if "explorer" in p_low:
+            root_cause = "[操作系统底座/桌面异常] Windows桌面资源管理器 (explorer.exe) 消息循环挂死"
+            confidence = 0.92
+            severity = 4
+            impact = "单机桌面任务栏无响应 (P4) - 基础设施挂死"
+            category = "PC"
+            evidence = [
+                f"1. [系统诊断]: [{biz_code}] {biz_name}，核心进程: explorer.exe",
+                f"2. [微探针排除]: 核心数据库与网络微探针全通，确认非业务服务端故障",
+                "3. [底层现象]: Windows 桌面资源管理器 UI 消息循环死锁，任务栏与桌面图标卡死",
+            ]
+            playbook = [
+                "【现场处置指令】",
+                "1. 强制重启桌面资源管理器: taskkill /F /IM explorer.exe && start explorer.exe",
+                "2. 验证任务栏与桌面图标是否恢复正常显示。",
+            ]
+        elif "spoolsv" in p_low:
+            root_cause = "[操作系统底座/打印死锁] Windows打印假脱机服务 (spoolsv.exe) 异常挂死，阻断处方与报告单打印"
+            confidence = 0.90
+            severity = 4
+            impact = "单机无法打印处方/化验单 (P4) - 打印服务异常"
+            category = "PC"
+            evidence = [
+                f"1. [系统诊断]: [{biz_code}] {biz_name}，核心服务: spoolsv.exe (Print Spooler)",
+                f"2. [微探针排除]: 核心数据库正常，排除业务端原因",
+                "3. [底层现象]: 打印机假脱机服务死锁，队列堆积导致临床打印挂死",
+            ]
+            playbook = [
+                "【现场处置指令】",
+                "1. 重启系统打印服务: net stop spooler && net start spooler",
+                "2. 清理残留挂起打印作业: del /Q /F \"%systemroot%\\System32\\Spool\\Printers\\*.*\" 2>nul",
+                "3. 重新在临床客户端发起打印测试页。",
+            ]
+        elif "systemmemory" in p_low or "memory" in p_low:
+            root_cause = "[终端物理内存耗尽] 操作系统物理可用内存严重不足，无法为应用分配窗口与GDI句柄"
+            confidence = 0.95
+            severity = 3
+            impact = "单机桌面物理内存耗尽 (P3) - 应用无法正常渲染与响应"
+            category = "PC"
+            evidence = [
+                f"1. [系统诊断]: 操作系统物理内存耗尽 (负载 >= 98% 或可用 < 64MB)",
+                f"2. [微探针排除]: 核心数据库微探针正常，确认属于终端物理资源枯竭",
+                "3. [底层现象]: Win32 API 无法申请到系统堆内存与 GDI 窗口对象，导致应用强制假死",
+            ]
+            playbook = [
+                "【现场处置指令】",
+                "1. 强制清理后台假死与无关进程: taskkill /F /FI \"STATUS eq NOT RESPONDING\"",
+                "2. 关闭闲置多标签浏览器与常驻无关软件以释放物理内存。",
+                "3. 长期建议: 当前终端物理内存过载，建议提报IT运维扩充硬件内存至 8GB 以上。",
+            ]
         else:
-            launch_cmd = f'start "" "{client_meta["launcher"]}"'
+            root_cause = f"[终端本地应用卡死/单机异常] 进程 {proc_name} UI消息泵无响应 (业务: {biz_name})"
+            confidence = 0.78
+            severity = 4  # IncidentSeverity.P4
+            impact = "单台临床工作站卡顿 (P4) - 无全院蔓延"
+            category = "PC"
+            evidence = [
+                f"1. [业务绑定]: [{biz_code}] {biz_name}",
+                f"2. [Laya双脑硬仲裁]: {laya_res['brief']} (胜出责任方: {laya_res['winner']})",
+                f"3. [微探针排除]: 核心数据库与网关微探针全通，排除系统性网络/库故障",
+                f"4. [终端现场]: 进程 {proc_name} 消息队列阻塞，窗口: '{(win_title or '')[:50]}'",
+            ]
+            client_meta = HOSPITAL_CLIENT_DICT.get(biz_code, HOSPITAL_CLIENT_DICT["CLINICAL_WS"])
+            c_guard = client_meta["draft_guard"]
+            c_dir = client_meta["cache_dir"]
+            # 智能匹配: 优先拉起实际挂死的业务进程，绝不产生牛头不对马嘴的拉起指令
+            if proc_name and proc_name != "Unknown" and proc_name.lower().endswith(".exe"):
+                c_launch = f"桌面快捷方式 或 {client_meta.get('install_dir', 'D:')}\\{proc_name}"
+                launch_cmd = f'start "" "{c_launch}"' if "\\" in c_launch else f'重新打开桌面 [{biz_name}] 客户端'
+            else:
+                launch_cmd = f'start "" "{client_meta["launcher"]}"'
 
-        playbook = [
-            "【现场处置指令】",
-            f"0. {c_guard}",
-            f"1. 强制终止假死进程: taskkill /F /IM {proc_name}",
-            f'2. 清理挂死会话缓存: rmdir /S /Q "{c_dir}" 2>nul',
-            f'3. 客户端重新拉起: {launch_cmd}',
-        ]
+            playbook = [
+                "【现场处置指令】",
+                f"0. {c_guard}",
+                f"1. 强制终止假死进程: taskkill /F /IM {proc_name}",
+                f'2. 清理挂死会话缓存: rmdir /S /Q "{c_dir}" 2>nul',
+                f'3. 客户端重新拉起: {launch_cmd}',
+            ]
 
     # 智能清洗 Zabbix 服务端噪音 (过滤 bjcaupdate, WindowsUpdate 等无关系统服务)
     clean_zabbix = []
@@ -1583,8 +1654,12 @@ class GatewayHandler(http.server.BaseHTTPRequestHandler):
                 host = get_field(data, "HostName", "hostName", "hostname", "asset_code", default="PC-TERMINAL")
                 ip = get_field(data, "IpAddress", "ipAddress", "ip_address", "ip", default=self.client_address[0])
                 trigger = get_field(data, "TriggerType", "triggerType", default="MANUAL_HOTKEY")
-                win_title = get_field(data, "ActiveWindowTitle", "activeWindowTitle", "active_window", default="临床桌面应用")
+                win_title = get_field(data, "ActiveWindowTitle", "activeWindowTitle", "active_window", default="临床桌面业务工作台")
                 proc_name = get_field(data, "ActiveProcessName", "activeProcessName", "active_process", default="his_clinic.exe")
+                if not win_title or win_title.strip() in ("ActiveWindow", "Unknown", "UnknownWindow", "临床桌面工作台"):
+                    win_title = "临床桌面业务工作台"
+                if not proc_name or proc_name.strip() in ("UnknownProcess", "UnknownProcess.exe", "Unknown"):
+                    proc_name = "his_clinic.exe"
                 ocr_error = get_field(data, "OcrErrorText", "ocr_error", default="")
                 stack_trace = get_field(data, "StackTrace", "stack_trace", default="")
                 action_trail = get_field(data, "ActionTrail", "action_trail", default=[])
