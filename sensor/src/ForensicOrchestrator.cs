@@ -106,20 +106,13 @@ namespace HIOps.EndpointSensor
                 catch { }
             }
 
-            if (string.IsNullOrEmpty(windowTitle))
-            {
-                windowTitle = "临床桌面工作台";
-            }
+            // 使用 Win7/Win10 兼容的分层因果穿透诊断引擎检测
+            var diag = SystemRootCauseDiagnostic.InspectTerminalHealth(targetProc, windowTitle);
+            string procName = diag.NormalizedProcessName;
+            windowTitle = diag.NormalizedWindowTitle;
 
-            // 提取进程名
-            string procName = (targetProc != null) ? targetProc.ProcessName : "UnknownProcess";
-            if (!procName.EndsWith(".exe", StringComparison.OrdinalIgnoreCase))
-            {
-                procName = procName + ".exe";
-            }
-
-            // 动态识别业务系统 (HIS / PACS / EMR / LIS / YB)
-            string bizCode = ResolveBusinessCode(windowTitle, procName);
+            // 动态识别业务系统 (HIS / PACS / EMR / LIS / YB / OS)
+            string bizCode = diag.IsSystemLevelFault ? "OS_ENV" : ResolveBusinessCode(windowTitle, procName);
 
             // 1. 冻结内存前序因果时光机 (最近 60s 操作流水)
             var actionTrailSnapshot = _actionTrail.FreezeAndDump();

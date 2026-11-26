@@ -55,6 +55,7 @@
     <Compile Include="Core\SyntheticNetProbe.cs" />
     <Compile Include="Core\OfflineSpooler.cs" />
     <Compile Include="Watchdogs\UiHangWatchdogWorker.cs" />
+    <Compile Include="Watchdogs\SystemRootCauseDiagnostic.cs" />
     <Compile Include="Watchdogs\CrashEventLogWatcher.cs" />
     <Compile Include="Watchdogs\ActionTrailTracker.cs" />
     <Compile Include="SelfHealing\AutoHealingExecutor.cs" />
