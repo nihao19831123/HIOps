@@ -43,7 +43,7 @@ namespace HIOps.EndpointSensor
                 var actionTracker = new ActionTrailTracker(ringBuffer);
                 actionTracker.Start();
 
-                // 启动 30s 周期性遥测心跳工作器 (上报 CPU/内存/磁盘/健康画像至 HIOps 平台)
+                // 启动 60s 周期性遥测心跳工作器 (上报 CPU/内存/磁盘/健康画像至 HIOps 平台)
                 var heartbeatWorker = new HeartbeatWorker();
 
                 // 启动 UI Hang 看门狗定时器 (每 3 秒检查一次)
