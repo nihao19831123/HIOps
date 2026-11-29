@@ -91,7 +91,7 @@ chown -R hiops:hiops "$TARGET_DIR" 2>/dev/null || chown -R root:root "$TARGET_DI
 
 # 4. 执行增量数据库索引与性能优化
 echo -e "\n${COLOR_CYAN}[4/6] 应用 PostgreSQL 数据库优化索引...${COLOR_RESET}"
-su - postgres -c "psql -d hiops" << 'EOF' >/dev/null 2>&1 || su - postgres -c "psql -d hiops_db" << 'EOF' >/dev/null 2>&1 || true
+su - postgres -c "psql -d hiops" << 'EOF' >/dev/null 2>&1 || true
 CREATE INDEX IF NOT EXISTS idx_ah_distinct_fast ON "AgentHeartbeats" ("AgentId", "ReportedAt" DESC);
 UPDATE "Incidents" SET "Status" = 2 WHERE "Title" LIKE '%XXK007%' AND "Status" = 0;
 EOF
