@@ -83,13 +83,13 @@ header{background:var(--panel);border-bottom:1px solid var(--border);padding:10p
 <div class="brand">
   <div class="brand-icon">⏱</div>
   <div class="brand-text">
-    <h1>HIOps 临床故障 60 秒时空因果演播大厅 <span class="badge">V2.7 企业实战版 (Laya双脑+源码切片)</span></h1>
-    <p>端侧 60 秒无感时序抓取 · Laya 快脑概率仲裁 · Oracle 1521 单飞熔断探针 · 11.8万厂家C#源码切片 · 7B语义缓存处方</p>
+    <h1>HIOps 临床故障 60 秒时空因果演播大厅 <span class="badge">V2.2 生产实战版</span></h1>
+    <p>端侧 60 秒无感时序抓取 · 曼荼罗 HIS 窗口流转 · Oracle 1521 探针 · 确定性复现包</p>
   </div>
 </div>
 <div class="header-actions">
   <div class="status-pill">● 时光机内核就绪 (PII脱敏已审计)</div>
-  <button class="btn btn-sec" onclick="fetchLive()">🔄 刷新快照</button>
+  <button class="btn btn-sec" onclick="fetchLive(true)">🔄 刷新快照</button>
   <a href="/" class="btn btn-pri">← 返回工作台</a>
 </div>
 </header>
@@ -142,8 +142,8 @@ header{background:var(--panel);border-bottom:1px solid var(--border);padding:10p
         <div class="rca-text" id="rca-text">[核心数据库/中间件异常] 医保/HIS 核心数据库会话锁阻断或连接超时</div>
         <div class="rca-meta">
           <span>把握: <b style="color:#10b981" id="rca-conf">92%</b></span>
-          <span>等级: <b style="color:#ef4444" id="rca-sev">P1 紧急</b></span>
-          <span>免疫: <b style="color:#60a5fa" id="rca-victim">已自动折叠压制</b></span>
+          <span>等级: <b style="color:#ef4444">P1 紧急</b></span>
+          <span>受害者: <b style="color:#60a5fa">已自动折叠压制</b></span>
         </div>
         <div style="font-size:11px;color:#cbd5e1;line-height:1.4" id="rca-evid">
           • 业务识别: 识别前台业务为 [HIS] 曼荼罗门诊医生站<br>
@@ -164,28 +164,19 @@ header{background:var(--panel);border-bottom:1px solid var(--border);padding:10p
           <div id="laya-immunity-badge" style="font-size:10px;color:#a78bfa;margin-top:4px;display:none">🛡️ 已激活受害者群体免疫 (已自动压制单机误报)</div>
         </div>
       </div>
-      <div id="code-slice-panel" style="display:none;margin-bottom:10px">
-        <div style="font-size:11px;font-weight:600;color:#f59e0b;margin-bottom:4px">🔍 厂家 C# 真实源码秒级切片定位:</div>
-        <div id="code-slice-meta" style="font-size:10px;color:#38bdf8;margin-bottom:3px;word-break:break-all"></div>
-        <div class="json-box" id="code-slice-box" style="color:#e2e8f0;border-color:rgba(245,158,11,.35);max-height:110px"></div>
+      <div style="font-size:11px;font-weight:600;color:#94a3b8;margin-bottom:6px">端侧合成网络微探针切片:</div>
+      <div style="font-size:10px;margin-bottom:4px;display:flex;align-items:center;gap:6px">
+        <span style="width:130px">Oracle DB (1521)</span><div class="meter"><div class="meter-bar" style="width:95%"></div></div><span style="color:#34d399;font-family:monospace">0.8ms</span>
       </div>
-      <div style="font-size:11px;font-weight:600;color:#94a3b8;margin-bottom:6px">端侧合成网络微探针与 Oracle 只读快照:</div>
-      <div id="probe-list">
-        <div style="font-size:10px;margin-bottom:4px;display:flex;align-items:center;gap:6px">
-          <span style="width:130px">Oracle DB (1521)</span><div class="meter"><div class="meter-bar" style="width:95%"></div></div><span style="color:#34d399;font-family:monospace">0.8ms</span>
-        </div>
-        <div style="font-size:10px;margin-bottom:4px;display:flex;align-items:center;gap:6px">
-          <span style="width:130px">HIOps API (5080)</span><div class="meter"><div class="meter-bar" style="width:92%"></div></div><span style="color:#34d399;font-family:monospace">1.2ms</span>
-        </div>
-        <div style="font-size:10px;margin-bottom:10px;display:flex;align-items:center;gap:6px">
-          <span style="width:130px">Gateway (80)</span><div class="meter"><div class="meter-bar" style="width:98%"></div></div><span style="color:#34d399;font-family:monospace">0.5ms</span>
-        </div>
+      <div style="font-size:10px;margin-bottom:4px;display:flex;align-items:center;gap:6px">
+        <span style="width:130px">HIOps API (5080)</span><div class="meter"><div class="meter-bar" style="width:92%"></div></div><span style="color:#34d399;font-family:monospace">1.2ms</span>
       </div>
-      <div style="font-size:11px;font-weight:600;color:#94a3b8;margin-bottom:4px">7B 慢脑协同与临床护栏处方 (Playbook):</div>
-      <div id="playbook-list">
-        <div class="cmd"><span>ALTER SYSTEM KILL SESSION 'sid,serial#' IMMEDIATE;</span><span class="pill" onclick="copyTxt('ALTER SYSTEM KILL SESSION \'sid,serial#\' IMMEDIATE;')">复制</span></div>
-        <div class="cmd"><span>SELECT blocking_session FROM v$session WHERE blocking_session IS NOT NULL;</span><span class="pill" onclick="copyTxt('SELECT blocking_session FROM v$session WHERE blocking_session IS NOT NULL;')">复制</span></div>
+      <div style="font-size:10px;margin-bottom:10px;display:flex;align-items:center;gap:6px">
+        <span style="width:130px">Gateway (80)</span><div class="meter"><div class="meter-bar" style="width:98%"></div></div><span style="color:#34d399;font-family:monospace">0.5ms</span>
       </div>
+      <div style="font-size:11px;font-weight:600;color:#94a3b8;margin-bottom:4px">处置指令处方 (Playbook):</div>
+      <div class="cmd"><span>ALTER SYSTEM KILL SESSION 'sid,serial#' IMMEDIATE;</span><span class="pill" onclick="copyTxt('ALTER SYSTEM KILL SESSION 'sid,serial#' IMMEDIATE;')">复制</span></div>
+      <div class="cmd"><span>SELECT blocking_session FROM v$session WHERE blocking_session IS NOT NULL;</span><span class="pill" onclick="copyTxt('SELECT blocking_session FROM v$session WHERE blocking_session IS NOT NULL;')">复制</span></div>
       <div style="font-size:11px;font-weight:600;color:#94a3b8;margin:8px 0 4px;display:flex;justify-content:space-between"><span>确定性复现包 (JSON):</span><span style="color:#38bdf8;font-size:9px">PII脱敏 ✓</span></div>
       <div class="json-box" id="json-box"></div>
     </div>
@@ -303,18 +294,19 @@ function scrub(e){
 }
 function copyRepro(){ copyTxt(JSON.stringify(curInc, null, 2), '研发级确定性复现包已复制！可直接发送给工程师。'); }
 function copyTxt(t, m='已复制到剪贴板'){ navigator.clipboard.writeText(t).then(()=>alert(m)).catch(()=>alert('内容: '+t.substring(0,40))); }
-async function fetchLive(){
+async function fetchLive(showAlert=false){
   try{
-    const r = await fetch('/api/v1/sensors/timemachine/latest');
+    const r = await fetch('/api/v1/sensors/timemachine/latest' + (window.location.search || ''));
     if(r.ok){
       const d = await r.json();
       if(d && d.actionTrail && d.actionTrail.length > 0){
-        curInc = d; curIdx = d.actionTrail.length - 1; renderStage(); renderList(); alert('已成功同步最新端侧 60 秒因果流水！');
+        curInc = d; curIdx = d.actionTrail.length - 1; renderStage(); renderList();
+        if(showAlert) alert('已成功同步最新端侧 60 秒因果流水！');
       }
     }
   }catch(e){ console.log(e); }
 }
-window.onload = () => { renderList(); renderStage(); fetchLive(); };
+window.onload = () => { renderList(); renderStage(); fetchLive(false); };
 </script>
 </body>
 </html>

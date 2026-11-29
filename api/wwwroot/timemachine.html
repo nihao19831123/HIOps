@@ -89,7 +89,7 @@ header{background:var(--panel);border-bottom:1px solid var(--border);padding:10p
 </div>
 <div class="header-actions">
   <div class="status-pill">● 时光机内核就绪 (PII脱敏已审计)</div>
-  <button class="btn btn-sec" onclick="fetchLive()">🔄 刷新快照</button>
+  <button class="btn btn-sec" onclick="fetchLive(true)">🔄 刷新快照</button>
   <a href="/" class="btn btn-pri">← 返回工作台</a>
 </div>
 </header>
@@ -294,18 +294,19 @@ function scrub(e){
 }
 function copyRepro(){ copyTxt(JSON.stringify(curInc, null, 2), '研发级确定性复现包已复制！可直接发送给工程师。'); }
 function copyTxt(t, m='已复制到剪贴板'){ navigator.clipboard.writeText(t).then(()=>alert(m)).catch(()=>alert('内容: '+t.substring(0,40))); }
-async function fetchLive(){
+async function fetchLive(showAlert=false){
   try{
-    const r = await fetch('/api/v1/sensors/timemachine/latest');
+    const r = await fetch('/api/v1/sensors/timemachine/latest' + (window.location.search || ''));
     if(r.ok){
       const d = await r.json();
       if(d && d.actionTrail && d.actionTrail.length > 0){
-        curInc = d; curIdx = d.actionTrail.length - 1; renderStage(); renderList(); alert('已成功同步最新端侧 60 秒因果流水！');
+        curInc = d; curIdx = d.actionTrail.length - 1; renderStage(); renderList();
+        if(showAlert) alert('已成功同步最新端侧 60 秒因果流水！');
       }
     }
   }catch(e){ console.log(e); }
 }
-window.onload = () => { renderList(); renderStage(); fetchLive(); };
+window.onload = () => { renderList(); renderStage(); fetchLive(false); };
 </script>
 </body>
 </html>
