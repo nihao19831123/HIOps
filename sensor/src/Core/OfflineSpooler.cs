@@ -20,14 +20,38 @@ namespace HIOps.EndpointSensor.Core
 
         public OfflineSpooler(string spoolDir = null, long maxDiskMb = 50)
         {
-            _spoolDir = spoolDir ?? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), "HIOps", "spool");
+            if (string.IsNullOrEmpty(spoolDir))
+            {
+                string commonData = Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData);
+                string preferred = Path.Combine(commonData, "HIOps", "spool");
+                try
+                {
+                    if (!Directory.Exists(preferred)) Directory.CreateDirectory(preferred);
+                    _spoolDir = preferred;
+                }
+                catch
+                {
+                    // 权限受限时平滑回退到当前用户 LocalAppData 目录
+                    string localData = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
+                    _spoolDir = Path.Combine(localData, "HIOps", "spool");
+                }
+            }
+            else
+            {
+                _spoolDir = spoolDir;
+            }
+
             _maxDiskBytes = maxDiskMb * 1024 * 1024;
             _http = new HttpClient();
 
-            if (!Directory.Exists(_spoolDir))
+            try
             {
-                Directory.CreateDirectory(_spoolDir);
+                if (!Directory.Exists(_spoolDir))
+                {
+                    Directory.CreateDirectory(_spoolDir);
+                }
             }
+            catch { }
         }
 
         public void Enqueue(string payloadJson)

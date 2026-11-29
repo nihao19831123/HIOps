@@ -4,6 +4,7 @@ using System.IO;
 using System.Reflection;
 using System.Security.Principal;
 using System.Windows.Forms;
+using Microsoft.Win32;
 
 namespace HIOps.Installer
 {
@@ -32,7 +33,8 @@ namespace HIOps.Installer
             Log(string.Format("HIOps 安装程序启动 - 时间: {0:yyyy-MM-dd HH:mm:ss}", DateTime.Now));
             Log(string.Format("操作系统: {0} ({1})", Environment.OSVersion, Environment.Is64BitOperatingSystem ? "64位" : "32位"));
             Log(string.Format("计算机名: {0}, 当前用户: {1}", Environment.MachineName, Environment.UserName));
-            Log(string.Format("管理员权限: {0}", IsAdministrator() ? "是" : "否 (非管理员可能安装失败)"));
+            bool isAdmin = IsAdministrator();
+            Log(string.Format("管理员权限: {0}", isAdmin ? "是" : "否 (已启用用户级静默自愈安装模式)"));
             Log(string.Format(".NET CLR 运行时版本: {0}", Environment.Version));
             Log(string.Format("命令行参数: {0}", string.Join(" ", args)));
             Log(string.Format("运行模式: {0}, 静默模式: {1}", isUninstall ? "卸载" : "安装", isSilent ? "是" : "否"));
@@ -47,7 +49,7 @@ namespace HIOps.Installer
                 }
                 else
                 {
-                    int res = PerformInstall(isSilent);
+                    int res = PerformInstall(isSilent, isAdmin);
                     Log(string.Format("安装完成，返回值: {0}", res));
                     return res;
                 }
@@ -63,28 +65,51 @@ namespace HIOps.Installer
             }
         }
 
-        static int PerformInstall(bool isSilent)
+        static int PerformInstall(bool isSilent, bool isAdmin)
         {
-            string programFiles = Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles);
-            string targetDir = Path.Combine(programFiles, @"HIOps\Sensor");
+            string targetDir;
+            string spoolDir;
+
+            if (isAdmin)
+            {
+                string programFiles = Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles);
+                targetDir = Path.Combine(programFiles, @"HIOps\Sensor");
+                string programData = Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData);
+                spoolDir = Path.Combine(programData, @"HIOps\spool");
+            }
+            else
+            {
+                string localAppData = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
+                targetDir = Path.Combine(localAppData, @"HIOps\Sensor");
+                spoolDir = Path.Combine(localAppData, @"HIOps\spool");
+            }
+
+            // 防御性检查: 若 ProgramFiles 尝试写入失败，自动无缝降级到 LocalAppData
+            try
+            {
+                if (!Directory.Exists(targetDir))
+                {
+                    Directory.CreateDirectory(targetDir);
+                }
+            }
+            catch (UnauthorizedAccessException)
+            {
+                Log("ProgramFiles 目录写入受限，自动平滑切换至 LocalAppData 目录安装...");
+                string localAppData = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
+                targetDir = Path.Combine(localAppData, @"HIOps\Sensor");
+                spoolDir = Path.Combine(localAppData, @"HIOps\spool");
+                if (!Directory.Exists(targetDir)) Directory.CreateDirectory(targetDir);
+            }
+
+            try
+            {
+                if (!Directory.Exists(spoolDir)) Directory.CreateDirectory(spoolDir);
+            }
+            catch { }
+
             string targetExe = Path.Combine(targetDir, "HIOps.EndpointSensor.exe");
-
-            string programData = Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData);
-            string spoolDir = Path.Combine(programData, @"HIOps\spool");
-
             Log(string.Format("安装目标目录: {0}", targetDir));
             Log(string.Format("离线缓冲目录: {0}", spoolDir));
-
-            if (!Directory.Exists(targetDir))
-            {
-                Directory.CreateDirectory(targetDir);
-                Log("创建安装目标目录成功。");
-            }
-            if (!Directory.Exists(spoolDir))
-            {
-                Directory.CreateDirectory(spoolDir);
-                Log("创建离线缓冲目录成功。");
-            }
 
             // 1. 关闭正在运行的旧版本探针进程，防止文件占用锁死报错
             Log("检查并关闭可能已运行的旧版本探针进程...");
@@ -144,25 +169,69 @@ namespace HIOps.Installer
                 Log("检测到已存在本地 config.ini，保留既有网络配置。");
             }
 
-            // 4. 注册开机自启动计划任务 (schtasks)
-            Log("正在通过 schtasks 注册系统级登录自启动看护任务...");
-            var psi = new ProcessStartInfo
+            // 4. 注册自启动看护任务 (优先计划任务，受限自动回退至注册表 Run 键)
+            bool autoStartRegistered = false;
+            try
             {
-                FileName = "schtasks.exe",
-                Arguments = string.Format("/create /tn \"HIOps_Endpoint_Sensor\" /tr \"\\\"{0}\\\"\" /sc onlogon /rl highest /f", targetExe),
-                CreateNoWindow = true,
-                UseShellExecute = false,
-                RedirectStandardOutput = true,
-                RedirectStandardError = true,
-                WindowStyle = ProcessWindowStyle.Hidden
-            };
-            var proc = Process.Start(psi);
-            if (proc != null)
+                Log("正在通过 schtasks 注册自启动看护计划任务...");
+                string schArgs = isAdmin
+                    ? string.Format("/create /tn \"HIOps_Endpoint_Sensor\" /tr \"\\\"{0}\\\"\" /sc onlogon /rl highest /f", targetExe)
+                    : string.Format("/create /tn \"HIOps_Endpoint_Sensor\" /tr \"\\\"{0}\\\"\" /sc onlogon /f", targetExe);
+
+                var psi = new ProcessStartInfo
+                {
+                    FileName = "schtasks.exe",
+                    Arguments = schArgs,
+                    CreateNoWindow = true,
+                    UseShellExecute = false,
+                    RedirectStandardOutput = true,
+                    RedirectStandardError = true,
+                    WindowStyle = ProcessWindowStyle.Hidden
+                };
+                using (var proc = Process.Start(psi))
+                {
+                    if (proc != null)
+                    {
+                        string schOut = proc.StandardOutput.ReadToEnd();
+                        string schErr = proc.StandardError.ReadToEnd();
+                        proc.WaitForExit(5000);
+                        if (proc.ExitCode == 0)
+                        {
+                            autoStartRegistered = true;
+                            Log(string.Format("schtasks 注册成功: {0}", schOut.Trim()));
+                        }
+                        else
+                        {
+                            Log(string.Format("schtasks 返回错误 (ExitCode={0}): {1}", proc.ExitCode, schErr.Trim()));
+                        }
+                    }
+                }
+            }
+            catch (Exception schEx)
             {
-                string schOut = proc.StandardOutput.ReadToEnd();
-                string schErr = proc.StandardError.ReadToEnd();
-                proc.WaitForExit(5000);
-                Log(string.Format("schtasks 执行结果 (ExitCode={0}): 输出={1}, 错误={2}", proc.ExitCode, schOut.Trim(), schErr.Trim()));
+                Log(string.Format("schtasks 发生异常: {0}", schEx.Message));
+            }
+
+            // 若计划任务受限失败，自动回退写入 HKCU Run 注册表键
+            if (!autoStartRegistered)
+            {
+                try
+                {
+                    Log("计划任务受限，启用注册表 HKCU Run 启动键通道...");
+                    using (var rk = Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\Run", true))
+                    {
+                        if (rk != null)
+                        {
+                            rk.SetValue("HIOps_Endpoint_Sensor", "\"" + targetExe + "\"");
+                            autoStartRegistered = true;
+                            Log("已成功在当前用户注册表注册自启动。");
+                        }
+                    }
+                }
+                catch (Exception regEx)
+                {
+                    Log(string.Format("注册表写入告警: {0}", regEx.Message));
+                }
             }
 
             // 5. 启动探针进程
@@ -210,7 +279,7 @@ namespace HIOps.Installer
                 catch { }
             }
 
-            // 删除开机计划任务
+            // 1. 删除开机计划任务
             try
             {
                 Log("正在删除系统自启动看护任务计划...");
@@ -222,25 +291,48 @@ namespace HIOps.Installer
                     UseShellExecute = false,
                     WindowStyle = ProcessWindowStyle.Hidden
                 };
-                var proc = Process.Start(psi);
-                if (proc != null) proc.WaitForExit(5000);
+                using (var proc = Process.Start(psi))
+                {
+                    if (proc != null) proc.WaitForExit(5000);
+                }
             }
             catch { }
 
-            // 删除已安装文件
-            string programFiles = Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles);
-            string targetDir = Path.Combine(programFiles, @"HIOps\Sensor");
+            // 2. 清理注册表 Run 键
             try
             {
-                if (Directory.Exists(targetDir))
+                using (var rk = Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\Run", true))
                 {
-                    Log(string.Format("删除安装文件目录: {0}", targetDir));
-                    Directory.Delete(targetDir, true);
+                    if (rk != null && rk.GetValue("HIOps_Endpoint_Sensor") != null)
+                    {
+                        rk.DeleteValue("HIOps_Endpoint_Sensor", false);
+                        Log("已移除注册表自启动项。");
+                    }
                 }
             }
-            catch (Exception ex)
+            catch { }
+
+            // 3. 删除可能存在的两个安装目录 (ProgramFiles 或 LocalAppData)
+            string[] dirs = new[]
             {
-                Log(string.Format("清理目录时发生告警: {0}", ex.Message));
+                Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), @"HIOps\Sensor"),
+                Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), @"HIOps\Sensor")
+            };
+
+            foreach (var targetDir in dirs)
+            {
+                try
+                {
+                    if (Directory.Exists(targetDir))
+                    {
+                        Log(string.Format("删除安装文件目录: {0}", targetDir));
+                        Directory.Delete(targetDir, true);
+                    }
+                }
+                catch (Exception ex)
+                {
+                    Log(string.Format("清理目录时发生告警: {0}", ex.Message));
+                }
             }
 
             if (!isSilent)

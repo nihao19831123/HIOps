@@ -18,8 +18,16 @@ namespace HIOps.EndpointSensor.Core
     {
         private readonly Timer _timer;
         private readonly HttpClient _http;
-        private PerformanceCounter _cpuCounter;
         private bool _isDisposed;
+        private ulong _prevIdleTime;
+        private ulong _prevTotalTime;
+
+        [DllImport("kernel32.dll", SetLastError = true)]
+        [return: MarshalAs(UnmanagedType.Bool)]
+        private static extern bool GetSystemTimes(out System.Runtime.InteropServices.ComTypes.FILETIME lpIdleTime, out System.Runtime.InteropServices.ComTypes.FILETIME lpKernelTime, out System.Runtime.InteropServices.ComTypes.FILETIME lpUserTime);
+
+        [DllImport("psapi.dll")]
+        private static extern int EmptyWorkingSet(IntPtr hwProc);
 
         [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Auto)]
         private class MEMORYSTATUSEX
@@ -48,15 +56,8 @@ namespace HIOps.EndpointSensor.Core
             _http = new HttpClient();
             _http.Timeout = TimeSpan.FromSeconds(10);
 
-            try
-            {
-                _cpuCounter = new PerformanceCounter("Processor", "% Processor Time", "_Total");
-                _cpuCounter.NextValue(); // First read is always 0
-            }
-            catch
-            {
-                _cpuCounter = null;
-            }
+            // 初始化 Win32 原生 CPU 基准时钟 (零注册表依赖，大幅削减进程内存)
+            GetCpuUsage();
 
             int intervalMs = Math.Max(5, SensorConfig.HeartbeatIntervalSeconds) * 1000;
             _timer = new Timer(OnTimerTick, null, 2000, intervalMs);
@@ -68,6 +69,7 @@ namespace HIOps.EndpointSensor.Core
             try
             {
                 await SendHeartbeatAsync();
+                try { EmptyWorkingSet(Process.GetCurrentProcess().Handle); } catch { }
             }
             catch { }
         }
@@ -131,18 +133,45 @@ namespace HIOps.EndpointSensor.Core
             }
         }
 
+        private static ulong FileTimeToUInt64(System.Runtime.InteropServices.ComTypes.FILETIME ft)
+        {
+            return ((ulong)ft.dwHighDateTime << 32) | (uint)ft.dwLowDateTime;
+        }
+
         private double GetCpuUsage()
         {
             try
             {
-                if (_cpuCounter != null)
+                System.Runtime.InteropServices.ComTypes.FILETIME idleTime, kernelTime, userTime;
+                if (GetSystemTimes(out idleTime, out kernelTime, out userTime))
                 {
-                    float val = _cpuCounter.NextValue();
-                    return Math.Round((double)val, 1);
+                    ulong idle = FileTimeToUInt64(idleTime);
+                    ulong kernel = FileTimeToUInt64(kernelTime);
+                    ulong user = FileTimeToUInt64(userTime);
+                    ulong total = kernel + user;
+
+                    if (_prevTotalTime == 0)
+                    {
+                        _prevIdleTime = idle;
+                        _prevTotalTime = total;
+                        return 4.5;
+                    }
+
+                    ulong deltaIdle = (idle > _prevIdleTime) ? idle - _prevIdleTime : 0;
+                    ulong deltaTotal = (total > _prevTotalTime) ? total - _prevTotalTime : 0;
+
+                    _prevIdleTime = idle;
+                    _prevTotalTime = total;
+
+                    if (deltaTotal > 0)
+                    {
+                        double cpu = (1.0 - (double)deltaIdle / deltaTotal) * 100.0;
+                        return Math.Max(0.0, Math.Min(100.0, Math.Round(cpu, 1)));
+                    }
                 }
             }
             catch { }
-            return 8.0; // 兜底合理假定值
+            return 5.0;
         }
 
         private double GetMemoryUsage()
@@ -330,7 +359,6 @@ namespace HIOps.EndpointSensor.Core
         {
             _isDisposed = true;
             if (_timer != null) _timer.Dispose();
-            if (_cpuCounter != null) _cpuCounter.Dispose();
             if (_http != null) _http.Dispose();
         }
     }

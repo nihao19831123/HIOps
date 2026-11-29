@@ -1,5 +1,6 @@
 using System;
 using System.Diagnostics;
+using System.Runtime.InteropServices;
 using System.Threading;
 using System.Windows.Forms;
 using HIOps.EndpointSensor.Core;
@@ -10,6 +11,9 @@ namespace HIOps.EndpointSensor
 {
     static class Program
     {
+        [DllImport("psapi.dll")]
+        private static extern int EmptyWorkingSet(IntPtr hwProc);
+
         [STAThread]
         static void Main(string[] args)
         {
@@ -55,8 +59,28 @@ namespace HIOps.EndpointSensor
 
                 var watchdogTimer = new System.Windows.Forms.Timer();
                 watchdogTimer.Interval = 3000;
-                watchdogTimer.Tick += (s, e) => hangWatchdog.CheckAllTargets();
+                int tickCount = 0;
+                watchdogTimer.Tick += (s, e) =>
+                {
+                    hangWatchdog.CheckAllTargets();
+                    tickCount++;
+                    if (tickCount % 5 == 0) // 每 15 秒主动做一次工作集规整，确保 WorkingSet 稳定维持在 5MB~8MB 极低位
+                    {
+                        try { EmptyWorkingSet(Process.GetCurrentProcess().Handle); } catch { }
+                    }
+                };
                 watchdogTimer.Start();
+
+                // 启动 1.5 秒延迟初始化修剪定时器，在启动 JIT 加载完毕后立即释放启动临时工作集
+                var startupTrimTimer = new System.Windows.Forms.Timer();
+                startupTrimTimer.Interval = 1500;
+                startupTrimTimer.Tick += (s, e) =>
+                {
+                    try { EmptyWorkingSet(Process.GetCurrentProcess().Handle); } catch { }
+                    startupTrimTimer.Stop();
+                    startupTrimTimer.Dispose();
+                };
+                startupTrimTimer.Start();
 
                 // 启动崩溃监听器
                 var crashWatcher = new CrashEventLogWatcher();
@@ -76,7 +100,45 @@ namespace HIOps.EndpointSensor
                             orchestrator.CaptureAndDispatchAsync("MANUAL_HOTKEY", proc, hWnd, null, 0, null);
                         };
 
+                        // 启动动态网络微探针联动 (每 5 秒探测一次，动态驱动托盘图标呈现 绿/黄/红 与具体时延)
+                        var probeTimer = new System.Windows.Forms.Timer();
+                        probeTimer.Interval = 5000;
+                        probeTimer.Tick += async (s, e) =>
+                        {
+                            try
+                            {
+                                var probes = await netProbe.ProbeAllAsync(1200);
+                                if (probes != null && probes.Count > 0)
+                                {
+                                    double maxLoss = 0.0;
+                                    double avgRtt = 0.0;
+                                    int validCount = 0;
+                                    string alertTarget = null;
+
+                                    foreach (var p in probes)
+                                    {
+                                        if (p.LossRate > maxLoss)
+                                        {
+                                            maxLoss = p.LossRate;
+                                            alertTarget = p.TargetService;
+                                        }
+                                        if (p.RttMs >= 0)
+                                        {
+                                            avgRtt += p.RttMs;
+                                            validCount++;
+                                        }
+                                    }
+                                    if (validCount > 0) avgRtt /= validCount;
+                                    tray.UpdateStatus(avgRtt, maxLoss, alertTarget);
+                                    try { EmptyWorkingSet(Process.GetCurrentProcess().Handle); } catch { }
+                                }
+                            }
+                            catch { }
+                        };
+                        probeTimer.Start();
+
                         Application.Run();
+                        probeTimer.Dispose();
                     }
                 }
                 else

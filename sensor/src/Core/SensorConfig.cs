@@ -10,6 +10,7 @@ namespace HIOps.EndpointSensor.Core
         public static string AgentVersion { get; set; }
         public static int HeartbeatIntervalSeconds { get; set; }
         public static string ProbeTargets { get; set; }
+        public static string TargetProcesses { get; set; }
 
         static SensorConfig()
         {
@@ -18,6 +19,7 @@ namespace HIOps.EndpointSensor.Core
             AgentVersion = "2.1.0";
             HeartbeatIntervalSeconds = 60;
             ProbeTargets = "Gateway:192.168.2.1:80,HIOps_API:192.168.2.17:5080,Oracle_DB:192.168.2.17:1521,Zabbix:192.168.2.18:10051";
+            TargetProcesses = "his_clinic,Mandala.Platform,Mandala,UISHIS,pacs_viewer,ClinicClient,nw,javaw,java,BrowseAttachedReport,LabXpertDmuClient";
         }
 
         public static void Init(string[] args)
@@ -49,6 +51,10 @@ namespace HIOps.EndpointSensor.Core
                     else if (string.Equals(args[i], "--probes", StringComparison.OrdinalIgnoreCase) && i + 1 < args.Length)
                     {
                         ProbeTargets = args[i + 1].Trim();
+                    }
+                    else if (string.Equals(args[i], "--targets", StringComparison.OrdinalIgnoreCase) && i + 1 < args.Length)
+                    {
+                        TargetProcesses = args[i + 1].Trim();
                     }
                 }
             }
@@ -90,6 +96,10 @@ namespace HIOps.EndpointSensor.Core
                         else if (k == "probetargets" || k == "probes" || k == "targets")
                         {
                             ProbeTargets = v;
+                        }
+                        else if (k == "targetprocesses" || k == "targetprocs" || k == "whitelist")
+                        {
+                            TargetProcesses = v;
                         }
                     }
                 }

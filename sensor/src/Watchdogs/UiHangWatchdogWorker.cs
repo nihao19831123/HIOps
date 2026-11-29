@@ -40,6 +40,27 @@ namespace HIOps.EndpointSensor.Watchdogs
         public UiHangWatchdogWorker()
         {
             _targetProcesses = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            
+            // 从动态配置中加载目标受监控进程池
+            string configured = Core.SensorConfig.TargetProcesses;
+            if (!string.IsNullOrEmpty(configured))
+            {
+                var parts = configured.Split(new char[] { ',', ';', '|' }, StringSplitOptions.RemoveEmptyEntries);
+                foreach (var p in parts)
+                {
+                    string name = p.Trim();
+                    if (name.EndsWith(".exe", StringComparison.OrdinalIgnoreCase))
+                    {
+                        name = name.Substring(0, name.Length - 4);
+                    }
+                    if (!string.IsNullOrEmpty(name))
+                    {
+                        _targetProcesses.Add(name);
+                    }
+                }
+            }
+
+            // 基础医疗客户端保障列表
             _targetProcesses.Add("Mandala.Platform");
             _targetProcesses.Add("Mandala");
             _targetProcesses.Add("Display");
@@ -53,6 +74,10 @@ namespace HIOps.EndpointSensor.Watchdogs
             _targetProcesses.Add("PACSViewer");
             _targetProcesses.Add("PACS");
             _targetProcesses.Add("ClinicClient");
+            _targetProcesses.Add("UISHIS");
+            _targetProcesses.Add("nw");
+            _targetProcesses.Add("BrowseAttachedReport");
+            _targetProcesses.Add("LabXpertDmuClient");
         }
 
         public void CheckAllTargets()

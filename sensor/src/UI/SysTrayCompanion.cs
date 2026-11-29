@@ -17,6 +17,8 @@ namespace HIOps.EndpointSensor.UI
     {
         private readonly NotifyIcon _trayIcon;
         private readonly ContextMenuStrip _contextMenu;
+        private readonly ToolStripMenuItem _statusItem;
+        private Icon _currentIcon;
         private HotkeyWindow _hotkeyWnd;
 
         public event Action<Process, IntPtr> OnUserRequestedForensics;
@@ -33,6 +35,9 @@ namespace HIOps.EndpointSensor.UI
         [DllImport("user32.dll", SetLastError = true)]
         private static extern bool UnregisterHotKey(IntPtr hWnd, int id);
 
+        [DllImport("user32.dll", SetLastError = true)]
+        private static extern bool DestroyIcon(IntPtr hIcon);
+
         private const uint MOD_ALT = 0x0001;
         private const uint MOD_CONTROL = 0x0002;
         private const int HOTKEY_ID = 0x484F; // "HO" -> HIOps (0x484F = 18511)
@@ -41,8 +46,8 @@ namespace HIOps.EndpointSensor.UI
         {
             _contextMenu = new ContextMenuStrip();
             
-            var statusItem = new ToolStripMenuItem("当前状态: 🟢 核心业务畅通 (延迟 1.2ms)");
-            statusItem.Enabled = false;
+            _statusItem = new ToolStripMenuItem("当前状态: 🟢 核心业务畅通 (检测中...)");
+            _statusItem.Enabled = false;
 
             var healPrintItem = new ToolStripMenuItem("一键修复打印机", null, OnHealPrintClicked);
             var healDnsItem = new ToolStripMenuItem("一键重置网络与DNS", null, OnHealDnsClicked);
@@ -51,7 +56,7 @@ namespace HIOps.EndpointSensor.UI
             var sep = new ToolStripSeparator();
             var aboutItem = new ToolStripMenuItem("关于 HIOps 医院运维助手 v2.0", null, OnAboutClicked);
 
-            _contextMenu.Items.Add(statusItem);
+            _contextMenu.Items.Add(_statusItem);
             _contextMenu.Items.Add(new ToolStripSeparator());
             _contextMenu.Items.Add(healPrintItem);
             _contextMenu.Items.Add(healDnsItem);
@@ -62,7 +67,8 @@ namespace HIOps.EndpointSensor.UI
             _contextMenu.Items.Add(aboutItem);
 
             _trayIcon = new NotifyIcon();
-            _trayIcon.Icon = SystemIcons.Shield;
+            _currentIcon = CreateStatusIcon(Color.FromArgb(34, 197, 94));
+            _trayIcon.Icon = _currentIcon;
             _trayIcon.ContextMenuStrip = _contextMenu;
             _trayIcon.Text = "HIOps 医院信息运维助手";
             _trayIcon.Visible = true;
@@ -197,11 +203,89 @@ namespace HIOps.EndpointSensor.UI
                 MessageBoxIcon.Information);
         }
 
+        public void UpdateStatus(double rttMs, double lossRate, string activeService)
+        {
+            try
+            {
+                Color statusColor;
+                string symbol;
+                string desc;
+
+                if (lossRate >= 1.0 || rttMs < 0)
+                {
+                    statusColor = Color.FromArgb(239, 68, 68); // 红色: 阻断
+                    symbol = "🔴";
+                    desc = string.Format("网络中断 ({0} 无法连接)", activeService ?? "核心系统");
+                }
+                else if (lossRate > 0 || rttMs > 80.0)
+                {
+                    statusColor = Color.FromArgb(245, 158, 11); // 黄色: 抖动/延迟高
+                    symbol = "🟡";
+                    desc = string.Format("网络抖动 (平均延迟 {0:F1}ms)", rttMs);
+                }
+                else
+                {
+                    statusColor = Color.FromArgb(34, 197, 94); // 绿色: 畅通
+                    symbol = "🟢";
+                    desc = string.Format("核心业务畅通 (延迟 {0:F1}ms)", rttMs);
+                }
+
+                if (_statusItem != null)
+                {
+                    _statusItem.Text = string.Format("当前状态: {0} {1}", symbol, desc);
+                }
+
+                string tip = string.Format("HIOps 医院运维助手 - {0}", desc);
+                if (tip.Length >= 64) tip = tip.Substring(0, 63);
+                _trayIcon.Text = tip;
+
+                Icon oldIcon = _currentIcon;
+                _currentIcon = CreateStatusIcon(statusColor);
+                _trayIcon.Icon = _currentIcon;
+                if (oldIcon != null)
+                {
+                    try { DestroyIcon(oldIcon.Handle); oldIcon.Dispose(); } catch { }
+                }
+            }
+            catch { }
+        }
+
         public void UpdateStatus(string text, Color statusColor)
         {
-            if (_contextMenu.Items.Count > 0)
+            try
             {
-                _contextMenu.Items[0].Text = text;
+                if (_statusItem != null)
+                {
+                    _statusItem.Text = text;
+                }
+                Icon oldIcon = _currentIcon;
+                _currentIcon = CreateStatusIcon(statusColor);
+                _trayIcon.Icon = _currentIcon;
+                if (oldIcon != null)
+                {
+                    try { DestroyIcon(oldIcon.Handle); oldIcon.Dispose(); } catch { }
+                }
+            }
+            catch { }
+        }
+
+        private static Icon CreateStatusIcon(Color dotColor)
+        {
+            using (var bmp = new Bitmap(16, 16))
+            using (var g = Graphics.FromImage(bmp))
+            {
+                g.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
+                g.Clear(Color.Transparent);
+                using (var brush = new SolidBrush(dotColor))
+                {
+                    g.FillEllipse(brush, 1, 1, 13, 13);
+                }
+                using (var pen = new Pen(Color.FromArgb(220, 255, 255, 255), 1.5f))
+                {
+                    g.DrawEllipse(pen, 2, 2, 11, 11);
+                }
+                IntPtr hIcon = bmp.GetHicon();
+                return Icon.FromHandle(hIcon);
             }
         }
 
@@ -222,6 +306,10 @@ namespace HIOps.EndpointSensor.UI
                 _hotkeyWnd = null;
             }
             if (_trayIcon != null) _trayIcon.Dispose();
+            if (_currentIcon != null)
+            {
+                try { DestroyIcon(_currentIcon.Handle); _currentIcon.Dispose(); } catch { }
+            }
             if (_contextMenu != null) _contextMenu.Dispose();
         }
     }
