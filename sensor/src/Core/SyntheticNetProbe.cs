@@ -84,6 +84,8 @@ namespace HIOps.EndpointSensor.Core
                 try
                 {
                     var connectTask = client.ConnectAsync(target.Host, target.Port);
+                    // 挂接异常自动吞吐观察器：防御超时断开后后台 SocketException 导致未捕获 Task 异常
+                    connectTask.ContinueWith(t => { var _ = t.Exception; }, TaskContinuationOptions.OnlyOnFaulted);
                     var delayTask = Task.Delay(timeoutMs);
 
                     var completed = await Task.WhenAny(connectTask, delayTask);

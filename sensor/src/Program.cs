@@ -17,6 +17,44 @@ namespace HIOps.EndpointSensor
         [STAThread]
         static void Main(string[] args)
         {
+            // 医院终端全场景防御: 挂接全域全局异常捕获与任务异常自愈
+            AppDomain.CurrentDomain.UnhandledException += (s, e) =>
+            {
+                try
+                {
+                    string dir = Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData) + @"\HIOps";
+                    if (!System.IO.Directory.Exists(dir)) System.IO.Directory.CreateDirectory(dir);
+                    System.IO.File.AppendAllText(dir + @"\sensor.log",
+                        string.Format("[{0:yyyy-MM-dd HH:mm:ss}] [CRITICAL] UnhandledException: {1}\r\n", DateTime.Now, e.ExceptionObject));
+                }
+                catch { }
+            };
+
+            System.Threading.Tasks.TaskScheduler.UnobservedTaskException += (s, e) =>
+            {
+                try
+                {
+                    e.SetObserved(); // 关键安全红线：阻止网络超时等未捕获Task异常导致CLR终结
+                    string dir = Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData) + @"\HIOps";
+                    if (!System.IO.Directory.Exists(dir)) System.IO.Directory.CreateDirectory(dir);
+                    System.IO.File.AppendAllText(dir + @"\sensor.log",
+                        string.Format("[{0:yyyy-MM-dd HH:mm:ss}] [WARN] UnobservedTaskException (Auto-Observed): {1}\r\n", DateTime.Now, e.Exception));
+                }
+                catch { }
+            };
+
+            Application.ThreadException += (s, e) =>
+            {
+                try
+                {
+                    string dir = Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData) + @"\HIOps";
+                    if (!System.IO.Directory.Exists(dir)) System.IO.Directory.CreateDirectory(dir);
+                    System.IO.File.AppendAllText(dir + @"\sensor.log",
+                        string.Format("[{0:yyyy-MM-dd HH:mm:ss}] [ERROR] ThreadException: {1}\r\n", DateTime.Now, e.Exception));
+                }
+                catch { }
+            };
+
             // 初始化配置 (优先命令行参数，其次本地 config.ini，最后默认 114.30)
             SensorConfig.Init(args);
 
@@ -137,14 +175,16 @@ namespace HIOps.EndpointSensor
                         };
                         probeTimer.Start();
 
-                        Application.Run();
+                        var appContext = new ApplicationContext();
+                        Application.Run(appContext);
                         probeTimer.Dispose();
                     }
                 }
                 else
                 {
-                    // 在 Session 0 (SYSTEM 无界面后台服务) 下维持消息循环或挂起等待
-                    Application.Run();
+                    // 在 Session 0 (SYSTEM 无界面后台服务) 下维持常驻消息循环
+                    var appContext = new ApplicationContext();
+                    Application.Run(appContext);
                 }
 
                 actionTracker.Dispose();

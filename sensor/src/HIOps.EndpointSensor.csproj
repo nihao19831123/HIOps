@@ -46,6 +46,7 @@
     <Reference Include="System.Xml" />
   </ItemGroup>
   <ItemGroup>
+    <Compile Include="Properties\AssemblyInfo.cs" />
     <Compile Include="Models\ActionEntry.cs" />
     <Compile Include="Models\ForensicPackage.cs" />
     <Compile Include="Core\SensorConfig.cs" />

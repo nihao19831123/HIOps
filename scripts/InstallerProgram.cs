@@ -131,11 +131,11 @@ namespace HIOps.Installer
             // 2. 从内嵌资源提取 HIOps.EndpointSensor.exe
             Log("正在释放探针核心二进制文件...");
             var asm = Assembly.GetExecutingAssembly();
-            using (var stream = asm.GetManifestResourceStream("SensorPayload"))
+            using (var stream = asm.GetManifestResourceStream("SensorPayload") ?? asm.GetManifestResourceStream("HIOps.EndpointSensor.exe"))
             {
                 if (stream == null)
                 {
-                    throw new InvalidOperationException("未找到内嵌探针二进制资源 (SensorPayload)。");
+                    throw new InvalidOperationException("未找到内嵌探针二进制资源 (SensorPayload / HIOps.EndpointSensor.exe)。");
                 }
                 byte[] buffer = new byte[stream.Length];
                 stream.Read(buffer, 0, buffer.Length);
@@ -148,7 +148,7 @@ namespace HIOps.Installer
             if (!File.Exists(targetConfig))
             {
                 Log("目标机尚无 config.ini，释放默认连接配置...");
-                using (var cstream = asm.GetManifestResourceStream("ConfigPayload"))
+                using (var cstream = asm.GetManifestResourceStream("ConfigPayload") ?? asm.GetManifestResourceStream("config.ini"))
                 {
                     if (cstream != null)
                     {

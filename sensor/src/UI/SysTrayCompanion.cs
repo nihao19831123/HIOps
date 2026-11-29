@@ -18,7 +18,9 @@ namespace HIOps.EndpointSensor.UI
         private readonly NotifyIcon _trayIcon;
         private readonly ContextMenuStrip _contextMenu;
         private readonly ToolStripMenuItem _statusItem;
-        private Icon _currentIcon;
+        private readonly Icon _iconGreen;
+        private readonly Icon _iconYellow;
+        private readonly Icon _iconRed;
         private HotkeyWindow _hotkeyWnd;
 
         public event Action<Process, IntPtr> OnUserRequestedForensics;
@@ -66,9 +68,12 @@ namespace HIOps.EndpointSensor.UI
             _contextMenu.Items.Add(sep);
             _contextMenu.Items.Add(aboutItem);
 
+            _iconGreen = CreateStatusIcon(Color.FromArgb(34, 197, 94));
+            _iconYellow = CreateStatusIcon(Color.FromArgb(245, 158, 11));
+            _iconRed = CreateStatusIcon(Color.FromArgb(239, 68, 68));
+
             _trayIcon = new NotifyIcon();
-            _currentIcon = CreateStatusIcon(Color.FromArgb(34, 197, 94));
-            _trayIcon.Icon = _currentIcon;
+            _trayIcon.Icon = _iconGreen;
             _trayIcon.ContextMenuStrip = _contextMenu;
             _trayIcon.Text = "HIOps 医院信息运维助手";
             _trayIcon.Visible = true;
@@ -207,25 +212,25 @@ namespace HIOps.EndpointSensor.UI
         {
             try
             {
-                Color statusColor;
+                Icon targetIcon;
                 string symbol;
                 string desc;
 
                 if (lossRate >= 1.0 || rttMs < 0)
                 {
-                    statusColor = Color.FromArgb(239, 68, 68); // 红色: 阻断
+                    targetIcon = _iconRed; // 红色: 阻断
                     symbol = "🔴";
                     desc = string.Format("网络中断 ({0} 无法连接)", activeService ?? "核心系统");
                 }
                 else if (lossRate > 0 || rttMs > 80.0)
                 {
-                    statusColor = Color.FromArgb(245, 158, 11); // 黄色: 抖动/延迟高
+                    targetIcon = _iconYellow; // 黄色: 抖动/延迟高
                     symbol = "🟡";
                     desc = string.Format("网络抖动 (平均延迟 {0:F1}ms)", rttMs);
                 }
                 else
                 {
-                    statusColor = Color.FromArgb(34, 197, 94); // 绿色: 畅通
+                    targetIcon = _iconGreen; // 绿色: 畅通
                     symbol = "🟢";
                     desc = string.Format("核心业务畅通 (延迟 {0:F1}ms)", rttMs);
                 }
@@ -238,14 +243,7 @@ namespace HIOps.EndpointSensor.UI
                 string tip = string.Format("HIOps 医院运维助手 - {0}", desc);
                 if (tip.Length >= 64) tip = tip.Substring(0, 63);
                 _trayIcon.Text = tip;
-
-                Icon oldIcon = _currentIcon;
-                _currentIcon = CreateStatusIcon(statusColor);
-                _trayIcon.Icon = _currentIcon;
-                if (oldIcon != null)
-                {
-                    try { DestroyIcon(oldIcon.Handle); oldIcon.Dispose(); } catch { }
-                }
+                _trayIcon.Icon = targetIcon;
             }
             catch { }
         }
@@ -257,13 +255,6 @@ namespace HIOps.EndpointSensor.UI
                 if (_statusItem != null)
                 {
                     _statusItem.Text = text;
-                }
-                Icon oldIcon = _currentIcon;
-                _currentIcon = CreateStatusIcon(statusColor);
-                _trayIcon.Icon = _currentIcon;
-                if (oldIcon != null)
-                {
-                    try { DestroyIcon(oldIcon.Handle); oldIcon.Dispose(); } catch { }
                 }
             }
             catch { }
@@ -306,9 +297,17 @@ namespace HIOps.EndpointSensor.UI
                 _hotkeyWnd = null;
             }
             if (_trayIcon != null) _trayIcon.Dispose();
-            if (_currentIcon != null)
+            if (_iconGreen != null)
             {
-                try { DestroyIcon(_currentIcon.Handle); _currentIcon.Dispose(); } catch { }
+                try { DestroyIcon(_iconGreen.Handle); _iconGreen.Dispose(); } catch { }
+            }
+            if (_iconYellow != null)
+            {
+                try { DestroyIcon(_iconYellow.Handle); _iconYellow.Dispose(); } catch { }
+            }
+            if (_iconRed != null)
+            {
+                try { DestroyIcon(_iconRed.Handle); _iconRed.Dispose(); } catch { }
             }
             if (_contextMenu != null) _contextMenu.Dispose();
         }
