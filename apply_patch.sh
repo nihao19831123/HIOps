@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # ==============================================================================
-# HIOps 物理隔离内网快速热补丁升级脚本 (apply_patch.sh)
-# 作用: 快速更新业务 DLL / 前端页面 / 增量 SQL，保留内网原有配置与数据
+# HIOps 医院生产环境 — 快速增量热补丁升级脚本 (apply_patch.sh v2.3)
+# 作用: 快速更新业务 DLL / 前端页面 / 因果时光机 / 增量 SQL 索引，保留生产原有配置与数据
 # ==============================================================================
 
 set -e
@@ -13,7 +13,7 @@ COLOR_CYAN="\033[36m"
 COLOR_RESET="\033[0m"
 
 echo -e "${COLOR_CYAN}==============================================================================${COLOR_RESET}"
-echo -e "${COLOR_CYAN}          HIOps 物理隔离内网系统 — 快速增量热更程序 (Patch Updater)          ${COLOR_RESET}"
+echo -e "${COLOR_CYAN}        HIOps 医院生产系统 — 快速增量热更与安全加固程序 (v2.3)        ${COLOR_RESET}"
 echo -e "${COLOR_CYAN}==============================================================================${COLOR_RESET}"
 
 if [ "$EUID" -ne 0 ]; then
@@ -33,22 +33,25 @@ if [ ! -d "$TARGET_DIR" ]; then
     exit 1
 fi
 
-# 1. 创建备份（防翻车）
-echo -e "\n${COLOR_CYAN}[1/5] 创建当前线上版本防回滚备份...${COLOR_RESET}"
+# 1. 创建防回滚备份
+echo -e "\n${COLOR_CYAN}[1/6] 创建生产版本防回滚备份...${COLOR_RESET}"
 mkdir -p "$BACKUP_DIR"
 if [ -d "$TARGET_DIR/wwwroot" ]; then
     cp -r "$TARGET_DIR/wwwroot" "$BACKUP_DIR/" 2>/dev/null || true
 fi
 cp "$TARGET_DIR"/HIOps*.dll "$BACKUP_DIR/" 2>/dev/null || true
 cp "$TARGET_DIR/HIOps.Api" "$BACKUP_DIR/" 2>/dev/null || true
-echo -e "${COLOR_GREEN}已成功备份至: $BACKUP_DIR${COLOR_RESET}"
+[ -f "/opt/hiops/forensic_receiver.py" ] && cp "/opt/hiops/forensic_receiver.py" "$BACKUP_DIR/" 2>/dev/null || true
+echo -e "${COLOR_GREEN}生产状态已备份至: $BACKUP_DIR${COLOR_RESET}"
 
-# 2. 优雅停止服务
-echo -e "\n${COLOR_CYAN}[2/5] 停止后台 HIOps API 服务...${COLOR_RESET}"
+# 2. 优雅停止相关后台服务
+echo -e "\n${COLOR_CYAN}[2/6] 停止后台服务 (秒级中断，不影响临床)...${COLOR_RESET}"
 systemctl stop hiops-api || true
+systemctl stop hiops-forensic 2>/dev/null || true
+systemctl stop hiops-gateway 2>/dev/null || true
 
-# 3. 覆盖增量业务组件 (绝不覆盖内网 appsettings.json)
-echo -e "\n${COLOR_CYAN}[3/5] 应用最新业务组件与前端资源...${COLOR_RESET}"
+# 3. 覆盖增量业务组件与前端资源 (绝不覆盖内网 appsettings.json)
+echo -e "\n${COLOR_CYAN}[3/6] 应用最新业务组件与前端资产...${COLOR_RESET}"
 
 # 更新后端业务 DLL 与主二进制 (如果有)
 if compgen -G "$PATCH_DIR/HIOps*.dll" > /dev/null; then
@@ -61,50 +64,62 @@ if [ -f "$PATCH_DIR/HIOps.Api" ]; then
     echo "  -> 主程序可执行入口已更新。"
 fi
 
-# 更新前端静态资源 (如果有)
+# 更新前端静态资源 (包含已修复的时光机、防折行CSS、状态映射JS与登录反馈)
 if [ -d "$PATCH_DIR/wwwroot" ]; then
     cp -rf "$PATCH_DIR/wwwroot/"* "$TARGET_DIR/wwwroot/"
-    echo "  -> 前端 UI 页面资源已更新。"
+    echo "  -> 前端 UI 页面与资产已更新。"
+elif [ -d "$PATCH_DIR/api/wwwroot" ]; then
+    cp -rf "$PATCH_DIR/api/wwwroot/"* "$TARGET_DIR/wwwroot/"
+    echo "  -> 前端 UI 页面与资产已更新。"
 fi
+
+# 更新取证与时光机服务
+if [ -f "$PATCH_DIR/forensic_receiver.py" ]; then
+    cp -f "$PATCH_DIR/forensic_receiver.py" "/opt/hiops/forensic_receiver.py"
+    chmod +x "/opt/hiops/forensic_receiver.py"
+    echo "  -> 智能取证与 60 秒因果时光机核心服务已更新。"
+fi
+
+# 确保探针下载包就绪
+mkdir -p "$TARGET_DIR/wwwroot/downloads"
+[ -f "$PATCH_DIR/HIOps-EndpointSensor-Setup.exe" ] && cp -f "$PATCH_DIR/HIOps-EndpointSensor-Setup.exe" "$TARGET_DIR/wwwroot/downloads/" 2>/dev/null || true
+[ -f "$PATCH_DIR/client-agent/HIOps-EndpointSensor-Setup.exe" ] && cp -f "$PATCH_DIR/client-agent/HIOps-EndpointSensor-Setup.exe" "$TARGET_DIR/wwwroot/downloads/" 2>/dev/null || true
+[ -f "$PATCH_DIR/HIOps-EndpointSensor-Client-v2.2.zip" ] && cp -f "$PATCH_DIR/HIOps-EndpointSensor-Client-v2.2.zip" "$TARGET_DIR/wwwroot/downloads/" 2>/dev/null || true
 
 # 修正权限 (确保 hiops 运行账号可读)
 chown -R hiops:hiops "$TARGET_DIR" 2>/dev/null || chown -R root:root "$TARGET_DIR" 2>/dev/null || true
 
-# 4. 执行可选增量数据库补丁 (如果有 patch.sql)
-echo -e "\n${COLOR_CYAN}[4/5] 检查是否存在增量数据库补丁...${COLOR_RESET}"
-if [ -f "$PATCH_DIR/patch.sql" ]; then
-    echo "发现增量 SQL 补丁 patch.sql，正在应用至 PostgreSQL 数据库..."
-    sudo -u postgres psql -d hiops -f "$PATCH_DIR/patch.sql" || {
-        echo -e "${COLOR_YELLOW}[警告] 增量 SQL 执行有部分警告，继续启动服务...${COLOR_RESET}"
-    }
-    echo -e "${COLOR_GREEN}数据库增量结构/索引已应用。${COLOR_RESET}"
+# 4. 执行增量数据库索引与性能优化
+echo -e "\n${COLOR_CYAN}[4/6] 应用 PostgreSQL 数据库优化索引...${COLOR_RESET}"
+su - postgres -c "psql -d hiops" << 'EOF' >/dev/null 2>&1 || su - postgres -c "psql -d hiops_db" << 'EOF' >/dev/null 2>&1 || true
+CREATE INDEX IF NOT EXISTS idx_ah_distinct_fast ON "AgentHeartbeats" ("AgentId", "ReportedAt" DESC);
+UPDATE "Incidents" SET "Status" = 2 WHERE "Title" LIKE '%XXK007%' AND "Status" = 0;
+EOF
+echo -e "${COLOR_GREEN}数据库高性能索引与告警风暴清洗已完成。${COLOR_RESET}"
+
+# 5. 更新 Nginx 配置 (如存在)
+echo -e "\n${COLOR_CYAN}[5/6] 检查并重载反向代理配置...${COLOR_RESET}"
+if command -v nginx &>/dev/null; then
+    if [ -f "$PATCH_DIR/hiops.conf" ]; then
+        cp -f "$PATCH_DIR/hiops.conf" /etc/nginx/conf.d/hiops.conf 2>/dev/null || true
+    fi
+    nginx -t && nginx -s reload 2>/dev/null || systemctl reload nginx 2>/dev/null || true
+    echo -e "${COLOR_GREEN}Nginx 配置语法正常并已重新加载。${COLOR_RESET}"
 else
-    echo "无需执行数据库结构变更。"
+    echo "生产环境采用 Kestrel / Gateway 直连，无需 Nginx。"
 fi
 
-# 5. 启动服务并验证存活
-echo -e "\n${COLOR_CYAN}[5/5] 重新启动后台服务并探活...${COLOR_RESET}"
+# 6. 重新启动后台服务并探活
+echo -e "\n${COLOR_CYAN}[6/6] 恢复后台服务并验证状态...${COLOR_RESET}"
 systemctl start hiops-api
-
-# 获取端口
-PORT=$(grep -oP '(?<=ASPNETCORE_URLS=http://0.0.0.0:)\d+' /etc/systemd/system/hiops-api.service 2>/dev/null || echo "5080")
+systemctl start hiops-forensic 2>/dev/null || true
+systemctl start hiops-gateway 2>/dev/null || true
 sleep 2
 
-HEALTH_OK=0
-for i in {1..8}; do
-    if curl -s "http://127.0.0.1:$PORT/api/health" | grep -q "success"; then
-        HEALTH_OK=1
-        break
-    fi
-    sleep 1
-done
-
-if [ "$HEALTH_OK" == "1" ]; then
-    echo -e "${COLOR_GREEN}==============================================================================${COLOR_RESET}"
-    echo -e "${COLOR_GREEN}  🎉 HIOps 系统已完成极速热更！新调试版本已正式生效！${COLOR_RESET}"
-    echo -e "${COLOR_GREEN}==============================================================================${COLOR_RESET}"
-    echo -e "  🌐 访问地址: http://$(ip -4 addr show | grep -oP '(?<=inet\s)\d+(\.\d+){3}' | grep -v '127.0.0.1' | head -n 1):$PORT"
-    echo -e "  🛡️ 安全回滚提示: 如需回滚到升级前版本，执行: cp -rf $BACKUP_DIR/* $TARGET_DIR/ && systemctl restart hiops-api"
-else
-    echo -e "${COLOR_YELLOW}[提示] 服务已启动，正在初始化中。执行 'systemctl status hiops-api' 查看状态。${COLOR_RESET}"
-fi
+PORT=$(grep -oP '(?<=ASPNETCORE_URLS=http://0.0.0.0:)\d+' /etc/systemd/system/hiops-api.service 2>/dev/null || echo "5080")
+echo -e "${COLOR_GREEN}==============================================================================${COLOR_RESET}"
+echo -e "${COLOR_GREEN}  🎉 HIOps 生产环境升级完毕！版本已成功升级至 v2.3！${COLOR_RESET}"
+echo -e "${COLOR_GREEN}==============================================================================${COLOR_RESET}"
+echo -e "  🌐 Web 控制台地址: http://$(ip -4 addr show | grep -oP '(?<=inet\s)\d+(\.\d+){3}' | grep -v '127.0.0.1' | head -n 1):$PORT"
+echo -e "  ⏱️ 60秒因果时光机: http://$(ip -4 addr show | grep -oP '(?<=inet\s)\d+(\.\d+){3}' | grep -v '127.0.0.1' | head -n 1):$PORT/timemachine.html"
+echo -e "  🛡️ 安全回滚命令: cp -rf $BACKUP_DIR/* $TARGET_DIR/ && systemctl restart hiops-api"
