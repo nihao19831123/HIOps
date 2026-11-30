@@ -113,35 +113,25 @@ namespace HIOps.Installer
 
             // 1. 关闭正在运行的旧版本探针进程，防止文件占用锁死报错
             Log("检查并关闭可能已运行的旧版本探针进程...");
-            foreach (var p in Process.GetProcessesByName("HIOps.EndpointSensor"))
-            {
-                try
-                {
-                    Log(string.Format("发现正在运行的旧进程 PID={0}，正在终止...", p.Id));
-                    p.Kill();
-                    p.WaitForExit(3000);
-                    Log("旧进程终止成功。");
-                }
-                catch (Exception pEx)
-                {
-                    Log(string.Format("终止进程时发生异常: {0}", pEx.Message));
-                }
-            }
+            KillRunningSensors();
 
-            // 2. 从内嵌资源提取 HIOps.EndpointSensor.exe
+            // 2. 从内嵌资源提取 HIOps.EndpointSensor.exe (具备智能提权降级与进程占用热更重命名能力)
             Log("正在释放探针核心二进制文件...");
             var asm = Assembly.GetExecutingAssembly();
+            byte[] sensorBytes;
             using (var stream = asm.GetManifestResourceStream("SensorPayload") ?? asm.GetManifestResourceStream("HIOps.EndpointSensor.exe"))
             {
                 if (stream == null)
                 {
                     throw new InvalidOperationException("未找到内嵌探针二进制资源 (SensorPayload / HIOps.EndpointSensor.exe)。");
                 }
-                byte[] buffer = new byte[stream.Length];
-                stream.Read(buffer, 0, buffer.Length);
-                File.WriteAllBytes(targetExe, buffer);
-                Log(string.Format("探针核心写入完成，大小: {0} 字节", buffer.Length));
+                sensorBytes = new byte[stream.Length];
+                stream.Read(sensorBytes, 0, sensorBytes.Length);
             }
+
+            // 安全写入二进制文件：如遇权限不足自动平滑降级，如遇文件锁占用自动改名热更
+            targetExe = SafeWriteBinary(targetDir, "HIOps.EndpointSensor.exe", sensorBytes, ref targetDir);
+            Log(string.Format("探针核心写入成功: {0} (大小: {1} 字节)", targetExe, sensorBytes.Length));
 
             // 3. 写入或更新 config.ini 配置文件
             string targetConfig = Path.Combine(targetDir, "config.ini");
@@ -341,6 +331,91 @@ namespace HIOps.Installer
             }
 
             return 0;
+        }
+
+        static void KillRunningSensors()
+        {
+            try
+            {
+                foreach (var p in Process.GetProcessesByName("HIOps.EndpointSensor"))
+                {
+                    try
+                    {
+                        Log(string.Format("终止旧探针进程 PID={0}...", p.Id));
+                        p.Kill();
+                        p.WaitForExit(3000);
+                    }
+                    catch { }
+                }
+            }
+            catch { }
+
+            // 补充使用 taskkill 强杀，突破非提权进程句柄归属限制
+            try
+            {
+                var psi = new ProcessStartInfo("taskkill.exe", "/f /im HIOps.EndpointSensor.exe")
+                {
+                    CreateNoWindow = true,
+                    UseShellExecute = false,
+                    WindowStyle = ProcessWindowStyle.Hidden
+                };
+                using (var proc = Process.Start(psi))
+                {
+                    if (proc != null) proc.WaitForExit(3000);
+                }
+            }
+            catch { }
+        }
+
+        static string SafeWriteBinary(string targetDir, string fileName, byte[] content, ref string actualTargetDir)
+        {
+            string localAppData = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
+            string fallbackDir = Path.Combine(localAppData, @"HIOps\Sensor");
+
+            string currentDir = targetDir;
+            for (int attempt = 0; attempt < 3; attempt++)
+            {
+                try
+                {
+                    if (!Directory.Exists(currentDir))
+                    {
+                        Directory.CreateDirectory(currentDir);
+                    }
+
+                    string destFile = Path.Combine(currentDir, fileName);
+                    if (File.Exists(destFile))
+                    {
+                        try
+                        {
+                            File.Delete(destFile);
+                        }
+                        catch (IOException)
+                        {
+                            // 进程锁定或释放延迟，Windows 允许重命名被占用的执行体
+                            string oldFile = destFile + "." + DateTime.Now.Ticks + ".old";
+                            File.Move(destFile, oldFile);
+                        }
+                    }
+
+                    File.WriteAllBytes(destFile, content);
+                    actualTargetDir = currentDir;
+                    return destFile;
+                }
+                catch (Exception ex)
+                {
+                    Log(string.Format("写入目录 {0} 遇到异常 ({1})，正在尝试自愈...", currentDir, ex.Message));
+                    // 权限受限或当前路径无法写入时，平滑降级至用户 LocalAppData
+                    currentDir = fallbackDir;
+                    System.Threading.Thread.Sleep(500);
+                }
+            }
+
+            // 终极保底：写入 LocalAppData
+            if (!Directory.Exists(fallbackDir)) Directory.CreateDirectory(fallbackDir);
+            string finalDest = Path.Combine(fallbackDir, fileName);
+            File.WriteAllBytes(finalDest, content);
+            actualTargetDir = fallbackDir;
+            return finalDest;
         }
 
         static bool IsAdministrator()
