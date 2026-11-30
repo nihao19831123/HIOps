@@ -208,6 +208,49 @@ namespace HIOps.EndpointSensor.UI
                 MessageBoxIcon.Information);
         }
 
+        public void UpdateComprehensiveStatus(HIOps.EndpointSensor.Models.NetProbeResult gateway, HIOps.EndpointSensor.Models.NetProbeResult failedService, double avgRtt)
+        {
+            try
+            {
+                Icon targetIcon;
+                string symbol;
+                string desc;
+
+                if (gateway != null && gateway.LossRate >= 1.0)
+                {
+                    // 本地物理网络/网关不通
+                    targetIcon = _iconRed;
+                    symbol = "🔴";
+                    desc = "本地网络中断 (网关无法连接，请检查网线或WiFi)";
+                }
+                else if (failedService != null)
+                {
+                    // 本地网络正常，但特定业务系统连不上 (黄色警告，绝不冒充本地网络中断)
+                    targetIcon = _iconYellow;
+                    symbol = "🟡";
+                    desc = string.Format("业务服务离线 ({0} 无法访问)", failedService.TargetService);
+                }
+                else
+                {
+                    // 业务与网络全部畅通
+                    targetIcon = _iconGreen;
+                    symbol = "🟢";
+                    desc = string.Format("核心业务畅通 (延迟 {0:F1}ms)", avgRtt > 0 ? avgRtt : 1.0);
+                }
+
+                if (_statusItem != null)
+                {
+                    _statusItem.Text = string.Format("当前状态: {0} {1}", symbol, desc);
+                }
+
+                string tip = string.Format("HIOps 医院运维助手 - {0}", desc);
+                if (tip.Length >= 64) tip = tip.Substring(0, 63);
+                _trayIcon.Text = tip;
+                _trayIcon.Icon = targetIcon;
+            }
+            catch { }
+        }
+
         public void UpdateStatus(double rttMs, double lossRate, string activeService)
         {
             try

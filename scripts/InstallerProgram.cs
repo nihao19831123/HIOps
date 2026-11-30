@@ -158,7 +158,7 @@ namespace HIOps.Installer
                     }
                     else
                     {
-                        string defaultIni = "# HIOps Client Configuration\r\nServerUrl=http://192.168.2.17:5080\r\nAgentKey=hiops_3a2f5033c247fb06d2c8867fee93205fe46bd416d44c1d42d9f3fc2aa2aadaae\r\nHeartbeatSeconds=60\r\nProbeTargets=Gateway:192.168.2.1:80,HIOps_API:192.168.2.17:5080,Oracle_DB:192.168.2.17:1521,Zabbix:192.168.2.18:10051\r\n";
+                        string defaultIni = "# HIOps Client Configuration\r\nServerUrl=http://192.168.2.17:5080\r\nAgentKey=hiops_3a2f5033c247fb06d2c8867fee93205fe46bd416d44c1d42d9f3fc2aa2aadaae\r\nHeartbeatSeconds=60\r\nProbeTargets=Gateway:auto,HIOps_API:192.168.2.17:5080,Oracle_DB:192.168.2.17:1521,Zabbix:192.168.2.18:10051\r\n";
                         File.WriteAllText(targetConfig, defaultIni);
                     }
                 }

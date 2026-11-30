@@ -16,9 +16,9 @@ namespace HIOps.EndpointSensor.Core
         {
             ServerUrl = "http://192.168.2.17:5080";
             AgentKey = "hiops_3a2f5033c247fb06d2c8867fee93205fe46bd416d44c1d42d9f3fc2aa2aadaae";
-            AgentVersion = "2.1.0";
+            AgentVersion = "2.2.0";
             HeartbeatIntervalSeconds = 60;
-            ProbeTargets = "Gateway:192.168.2.1:80,HIOps_API:192.168.2.17:5080,Oracle_DB:192.168.2.17:1521,Zabbix:192.168.2.18:10051";
+            ProbeTargets = "Gateway:auto,HIOps_API:192.168.2.17:5080,Oracle_DB:192.168.2.17:1521,Zabbix:192.168.2.18:10051";
             TargetProcesses = "his_clinic,Mandala.Platform,Mandala,UISHIS,pacs_viewer,ClinicClient,nw,javaw,java,BrowseAttachedReport,LabXpertDmuClient";
         }
 

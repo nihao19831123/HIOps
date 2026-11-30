@@ -148,26 +148,30 @@ namespace HIOps.EndpointSensor
                                 var probes = await netProbe.ProbeAllAsync(1200);
                                 if (probes != null && probes.Count > 0)
                                 {
-                                    double maxLoss = 0.0;
+                                    HIOps.EndpointSensor.Models.NetProbeResult gatewayResult = null;
+                                    HIOps.EndpointSensor.Models.NetProbeResult failedService = null;
                                     double avgRtt = 0.0;
                                     int validCount = 0;
-                                    string alertTarget = null;
 
                                     foreach (var p in probes)
                                     {
-                                        if (p.LossRate > maxLoss)
+                                        if (p.TargetService.IndexOf("Gateway", StringComparison.OrdinalIgnoreCase) >= 0)
                                         {
-                                            maxLoss = p.LossRate;
-                                            alertTarget = p.TargetService;
+                                            gatewayResult = p;
                                         }
-                                        if (p.RttMs >= 0)
+                                        else if (p.LossRate > 0 && failedService == null)
+                                        {
+                                            failedService = p;
+                                        }
+
+                                        if (p.LossRate == 0.0 && p.RttMs >= 0)
                                         {
                                             avgRtt += p.RttMs;
                                             validCount++;
                                         }
                                     }
                                     if (validCount > 0) avgRtt /= validCount;
-                                    tray.UpdateStatus(avgRtt, maxLoss, alertTarget);
+                                    tray.UpdateComprehensiveStatus(gatewayResult, failedService, avgRtt);
                                     try { EmptyWorkingSet(Process.GetCurrentProcess().Handle); } catch { }
                                 }
                             }
