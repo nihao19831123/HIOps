@@ -1,11 +1,11 @@
 @echo off
 setlocal EnableDelayedExpansion
-title HIOps Endpoint Sensor v2.0 - è‡ªåŠ¨åŒ–å®‰è£…ä¸Žçœ‹æŠ¤é…ç½®ç¨‹åº
+title HIOps Endpoint Sensor v2.0 - ×Ô¶¯»¯°²×°Óë¿´»¤ÅäÖÃ³ÌÐò
 
-:: 1. è‡ªåŠ¨ UAC ç®¡ç†å‘˜æƒé™æ£€æµ‹ä¸Žææƒ
+:: 1. ×Ô¶¯ UAC ¹ÜÀíÔ±È¨ÏÞ¼ì²âÓëÌáÈ¨
 >nul 2>&1 "%SYSTEMROOT%\system32\cacls.exe" "%SYSTEMROOT%\system32\config\system"
 if '%errorlevel%' NEQ '0' (
-    echo [HIOps] è¯·æ±‚ç®¡ç†å‘˜æƒé™ä»¥å®Œæˆé©±åŠ¨ä¸Žç³»ç»Ÿçœ‹æŠ¤é…ç½®...
+    echo [HIOps] ÇëÇó¹ÜÀíÔ±È¨ÏÞÒÔÍê³ÉÇý¶¯ÓëÏµÍ³¿´»¤ÅäÖÃ...
     goto UACPrompt
 ) else ( goto gotAdmin )
 
@@ -21,40 +21,40 @@ if '%errorlevel%' NEQ '0' (
     CD /D "%~dp0"
 
 echo ========================================================
-echo        HIOps åŒ»é™¢æ™ºèƒ½ä¿¡æ¯è¿ç»´å¹³å° â€” ç»ˆç«¯çœ‹æŠ¤æŽ¢é’ˆå®‰è£…
+echo        HIOps Ò½ÔºÖÇÄÜÐÅÏ¢ÔËÎ¬Æ½Ì¨ ¡ª ÖÕ¶Ë¿´»¤Ì½Õë°²×°
 echo ========================================================
 
-:: 2. ç³»ç»Ÿæž¶æž„ä¸Žæ“ä½œç³»ç»Ÿç‰ˆæœ¬æ£€æµ‹
-echo [1/4] æ£€æµ‹æ“ä½œç³»ç»Ÿæž¶æž„...
+:: 2. ÏµÍ³¼Ü¹¹Óë²Ù×÷ÏµÍ³°æ±¾¼ì²â
+echo [1/4] ¼ì²â²Ù×÷ÏµÍ³¼Ü¹¹...
 set ARCH=x86
 if "%PROCESSOR_ARCHITECTURE%"=="AMD64" set ARCH=x64
 if "%PROCESSOR_ARCHITEW6432%"=="AMD64" set ARCH=x64
-echo       å½“å‰ç¡¬ä»¶æž¶æž„: %ARCH%
+echo       µ±Ç°Ó²¼þ¼Ü¹¹: %ARCH%
 
-:: 3. åˆ›å»ºå—ä¿æŠ¤çš„è¿è¡Œä¸Ž Spooler ç¼“å†²ç›®å½•
-echo [2/4] åˆå§‹åŒ–æœ¬åœ°å–è¯ç¼“å†²åŒºç›®å½• (%ProgramData%\HIOps\spool)...
+:: 3. ´´½¨ÊÜ±£»¤µÄÔËÐÐÓë Spooler »º³åÄ¿Â¼
+echo [2/4] ³õÊ¼»¯±¾µØÈ¡Ö¤»º³åÇøÄ¿Â¼ (%ProgramData%\HIOps\spool)...
 if not exist "%ProgramData%\HIOps\spool" (
     mkdir "%ProgramData%\HIOps\spool"
 )
 
-:: 4. æ‹·è´æŽ¢é’ˆç¨‹åºè‡³å®‰è£…ç›®å½•
-echo [3/4] éƒ¨ç½²æŽ¢é’ˆæ ¸å¿ƒäºŒè¿›åˆ¶æ–‡ä»¶è‡³ %ProgramFiles%\HIOps\Sensor...
+:: 4. ¿½±´Ì½Õë³ÌÐòÖÁ°²×°Ä¿Â¼
+echo [3/4] ²¿ÊðÌ½ÕëºËÐÄ¶þ½øÖÆÎÄ¼þÖÁ %ProgramFiles%\HIOps\Sensor...
 taskkill /f /im HIOps.EndpointSensor.exe >nul 2>&1
 timeout /t 1 >nul
 set INSTALL_DIR=%ProgramFiles%\HIOps\Sensor
 if not exist "%INSTALL_DIR%" mkdir "%INSTALL_DIR%"
 copy /Y "HIOps.EndpointSensor.exe" "%INSTALL_DIR%\" >nul 2>&1
 
-:: 5. é…ç½® Windows Task Scheduler è‡ªåŠ¨å¯åŠ¨ä¸Žè‡ªæ‹‰èµ·ä¿æ´»
-echo [4/4] æ³¨å†Œç³»ç»Ÿçº§è‡ªå¯åŠ¨çœ‹æŠ¤æœåŠ¡ (schtasks)...
+:: 5. ÅäÖÃ Windows Task Scheduler ×Ô¶¯Æô¶¯Óë×ÔÀ­Æð±£»î
+echo [4/4] ×¢²áÏµÍ³¼¶×ÔÆô¶¯¿´»¤·þÎñ (schtasks)...
 schtasks /create /tn "HIOps_Endpoint_Sensor" /tr "\"%INSTALL_DIR%\HIOps.EndpointSensor.exe\"" /sc onlogon /rl highest /f >nul 2>&1
 
-:: å¯åŠ¨æŽ¢é’ˆ
+:: Æô¶¯Ì½Õë
 start "" "%INSTALL_DIR%\HIOps.EndpointSensor.exe"
 
 echo ========================================================
-echo [æˆåŠŸ] HIOps ç»ˆç«¯æ™ºèƒ½çœ‹æŠ¤æŽ¢é’ˆå®‰è£…é…ç½®å®Œæ¯•å¹¶å·²å¯åŠ¨ï¼
-echo       ä»»åŠ¡æ å³ä¸‹è§’å·²åŠ è½½è¿ç»´å°åŠ©æ‰‹ï¼Œå¿«æ·é”® Ctrl+Alt+H å·²ç”Ÿæ•ˆã€‚
+echo [³É¹¦] HIOps ÖÕ¶ËÖÇÄÜ¿´»¤Ì½Õë°²×°ÅäÖÃÍê±Ï²¢ÒÑÆô¶¯£¡
+echo       ÈÎÎñÀ¸ÓÒÏÂ½ÇÒÑ¼ÓÔØÔËÎ¬Ð¡ÖúÊÖ£¬¿ì½Ý¼ü Ctrl+Alt+H ÒÑÉúÐ§¡£
 echo ========================================================
 timeout /t 3 >nul
 exit /B 0

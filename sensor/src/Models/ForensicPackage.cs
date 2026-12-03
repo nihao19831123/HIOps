@@ -10,7 +10,7 @@ namespace HIOps.EndpointSensor.Models
         public string HostName { get; set; }
         public string IpAddress { get; set; }
         public DateTime OccurredAt { get; set; }
-        public string TriggerType { get; set; } // UI_HANG, CRASH_WER, MANUAL_HOTKEY
+        public string TriggerType { get; set; } // UI_HANG, MICRO_HANG, CRASH_WER, MANUAL_HOTKEY
         public int HangDurationMs { get; set; }
         public string ActiveWindowTitle { get; set; }
         public string ActiveProcessName { get; set; }
@@ -20,12 +20,17 @@ namespace HIOps.EndpointSensor.Models
         public List<ActionEntry> ActionTrail { get; set; }
         public List<NetProbeResult> NetProbes { get; set; }
         public string ScreenshotThumbBase64 { get; set; }
+        public string HmacSignature { get; set; }
+        public int HitCount { get; set; }
+        public bool IsZeroMock { get; set; }
 
         public ForensicPackage()
         {
             OccurredAt = DateTime.UtcNow;
             ActionTrail = new List<ActionEntry>();
             NetProbes = new List<NetProbeResult>();
+            HitCount = 1;
+            IsZeroMock = true;
         }
     }
 

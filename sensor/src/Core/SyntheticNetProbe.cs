@@ -68,10 +68,9 @@ namespace HIOps.EndpointSensor.Core
 
             if (_targets.Count == 0)
             {
-                // 默认采用自适应本地网关探测与核心 API 探测
+                // 默认采用自适应本地网关探测与核心 API 探测 (已按需移除模板阶段的 Oracle 1521 探测)
                 _targets.Add(new TargetEndpoint { Name = "Gateway", Host = "auto", Port = 0 });
                 _targets.Add(new TargetEndpoint { Name = "HIOps_API", Host = "192.168.2.17", Port = 5080 });
-                _targets.Add(new TargetEndpoint { Name = "Oracle_DB", Host = "192.168.2.17", Port = 1521 });
                 _targets.Add(new TargetEndpoint { Name = "Zabbix", Host = "192.168.2.18", Port = 10051 });
             }
         }

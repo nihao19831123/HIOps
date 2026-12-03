@@ -6,6 +6,14 @@ using System.Security.Principal;
 using System.Windows.Forms;
 using Microsoft.Win32;
 
+[assembly: AssemblyTitle("HIOps 医院智能终端看护探针静默安装程序")]
+[assembly: AssemblyDescription("HIOps Endpoint Sensor Standalone Installer")]
+[assembly: AssemblyCompany("HIOps 信息运维中心")]
+[assembly: AssemblyProduct("HIOps 医院智能信息运维平台")]
+[assembly: AssemblyCopyright("Copyright © 2026")]
+[assembly: AssemblyVersion("2.2.0.0")]
+[assembly: AssemblyFileVersion("2.2.0.0")]
+
 namespace HIOps.Installer
 {
     class Program
@@ -148,7 +156,7 @@ namespace HIOps.Installer
                     }
                     else
                     {
-                        string defaultIni = "# HIOps Client Configuration\r\nServerUrl=http://192.168.2.17:5080\r\nAgentKey=hiops_3a2f5033c247fb06d2c8867fee93205fe46bd416d44c1d42d9f3fc2aa2aadaae\r\nHeartbeatSeconds=60\r\nProbeTargets=Gateway:auto,HIOps_API:192.168.2.17:5080,Oracle_DB:192.168.2.17:1521,Zabbix:192.168.2.18:10051\r\n";
+                        string defaultIni = "# HIOps Client Configuration\r\nServerUrl=http://192.168.2.17:5080\r\nAgentKey=hiops_3a2f5033c247fb06d2c8867fee93205fe46bd416d44c1d42d9f3fc2aa2aadaae\r\nHeartbeatSeconds=60\r\nProbeTargets=Gateway:auto,HIOps_API:192.168.2.17:5080,Zabbix:192.168.2.18:10051\r\n";
                         File.WriteAllText(targetConfig, defaultIni);
                     }
                 }
@@ -156,7 +164,13 @@ namespace HIOps.Installer
             }
             else
             {
-                Log("检测到已存在本地 config.ini，保留既有网络配置。");
+                Log("检测到已存在本地 config.ini，保留既有网络配置并自动清理废弃模板探测项...");
+                SanitizeExistingConfigIni(targetConfig);
+            }
+            string commonConfig = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), @"HIOps\config.ini");
+            if (File.Exists(commonConfig))
+            {
+                SanitizeExistingConfigIni(commonConfig);
             }
 
             // 4. 注册自启动看护任务 (优先计划任务，受限自动回退至注册表 Run 键)
@@ -224,6 +238,31 @@ namespace HIOps.Installer
                 }
             }
 
+            // 4.1 写入 Windows 控制面板“卸载或更改程序”注册表项 (彻底免除 PCA 程序兼容性助手弹窗)
+            try
+            {
+                RegistryKey arpBase = isAdmin ? Registry.LocalMachine : Registry.CurrentUser;
+                using (var arpKey = arpBase.CreateSubKey(@"Software\Microsoft\Windows\CurrentVersion\Uninstall\HIOps_Endpoint_Sensor"))
+                {
+                    if (arpKey != null)
+                    {
+                        arpKey.SetValue("DisplayName", "HIOps 医院智能终端运维看护探针");
+                        arpKey.SetValue("DisplayVersion", "2.2.0");
+                        arpKey.SetValue("Publisher", "HIOps 信息运维中心");
+                        arpKey.SetValue("InstallLocation", targetDir);
+                        arpKey.SetValue("DisplayIcon", targetExe);
+                        arpKey.SetValue("UninstallString", "\"" + targetExe + "\" /u");
+                        arpKey.SetValue("NoModify", 1, RegistryValueKind.DWord);
+                        arpKey.SetValue("NoRepair", 1, RegistryValueKind.DWord);
+                        Log("已成功写入系统安装登记项 (已阻断 PCA 兼容性助手误报)。");
+                    }
+                }
+            }
+            catch (Exception arpEx)
+            {
+                Log(string.Format("登记安装信息告警: {0}", arpEx.Message));
+            }
+
             // 5. 启动探针进程
             Log("正在拉起探针后台常驻服务...");
             try
@@ -288,7 +327,7 @@ namespace HIOps.Installer
             }
             catch { }
 
-            // 2. 清理注册表 Run 键
+            // 2. 清理注册表 Run 键与卸载登记项
             try
             {
                 using (var rk = Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\Run", true))
@@ -299,10 +338,20 @@ namespace HIOps.Installer
                         Log("已移除注册表自启动项。");
                     }
                 }
+                Registry.LocalMachine.DeleteSubKeyTree(@"Software\Microsoft\Windows\CurrentVersion\Uninstall\HIOps_Endpoint_Sensor", false);
+                Registry.CurrentUser.DeleteSubKeyTree(@"Software\Microsoft\Windows\CurrentVersion\Uninstall\HIOps_Endpoint_Sensor", false);
+                Log("已清理系统控制面板卸载登记项。");
             }
             catch { }
 
-            // 3. 删除可能存在的两个安装目录 (ProgramFiles 或 LocalAppData)
+            // 3. 删除可能存在的两个安装目录 (ProgramFiles 或 LocalAppData) 及残留 config.ini
+            try
+            {
+                string commonConfig = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), @"HIOps\config.ini");
+                if (File.Exists(commonConfig)) File.Delete(commonConfig);
+            }
+            catch { }
+
             string[] dirs = new[]
             {
                 Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), @"HIOps\Sensor"),
@@ -331,6 +380,43 @@ namespace HIOps.Installer
             }
 
             return 0;
+        }
+
+        static void SanitizeExistingConfigIni(string path)
+        {
+            try
+            {
+                if (!File.Exists(path)) return;
+                string content = File.ReadAllText(path, System.Text.Encoding.UTF8);
+                if (content.IndexOf("192.168.2.17:1521", StringComparison.OrdinalIgnoreCase) < 0) return;
+
+                var lines = File.ReadAllLines(path, System.Text.Encoding.UTF8);
+                for (int i = 0; i < lines.Length; i++)
+                {
+                    string trimmed = lines[i].Trim();
+                    int eq = trimmed.IndexOf('=');
+                    if (eq > 0)
+                    {
+                        string k = trimmed.Substring(0, eq).Trim().ToLowerInvariant();
+                        if (k == "probetargets" || k == "probes" || k == "targets")
+                        {
+                            string v = trimmed.Substring(eq + 1).Trim();
+                            var parts = v.Split(new[] { ',', ';' }, StringSplitOptions.RemoveEmptyEntries);
+                            var kept = new System.Collections.Generic.List<string>();
+                            foreach (var p in parts)
+                            {
+                                string item = p.Trim();
+                                if (!string.IsNullOrEmpty(item) && item.IndexOf("192.168.2.17:1521", StringComparison.OrdinalIgnoreCase) < 0)
+                                    kept.Add(item);
+                            }
+                            lines[i] = trimmed.Substring(0, eq).Trim() + "=" + (kept.Count > 0 ? string.Join(",", kept.ToArray()) : "Gateway:auto,HIOps_API:192.168.2.17:5080,Zabbix:192.168.2.18:10051");
+                        }
+                    }
+                }
+                File.WriteAllLines(path, lines, System.Text.Encoding.UTF8);
+                Log("已自动从既有 config.ini 中移除废弃模板项 192.168.2.17:1521: " + path);
+            }
+            catch { }
         }
 
         static void KillRunningSensors()

@@ -55,6 +55,9 @@
     <Compile Include="Core\PiiMaskingEngine.cs" />
     <Compile Include="Core\SyntheticNetProbe.cs" />
     <Compile Include="Core\OfflineSpooler.cs" />
+    <Compile Include="Core\FingerprintThrottler.cs" />
+    <Compile Include="Core\HmacSigner.cs" />
+    <Compile Include="Core\NativeOcrEngine.cs" />
     <Compile Include="Watchdogs\UiHangWatchdogWorker.cs" />
     <Compile Include="Watchdogs\SystemRootCauseDiagnostic.cs" />
     <Compile Include="Watchdogs\CrashEventLogWatcher.cs" />

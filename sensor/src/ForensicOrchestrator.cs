@@ -13,8 +13,8 @@ namespace HIOps.EndpointSensor
 {
     /// <summary>
     /// 取证总协调中枢 (Forensic Orchestrator)
-    /// 当检测到 UI Hang、Crash 或医护主动按键报障时，执行 0.5s 原子取证并推入上报队列
-    /// 支持动态业务上下文感知、进程名嗅探与多维探针数据注入
+    /// 当检测到 UI Hang、Micro Hang、Crash 或医护主动按键报障时，执行 0.5s 原子取证并推入上报队列
+    /// 支持动态业务上下文感知、原生 OCR 弹窗识别、端侧 5 分钟指纹限流压制与 HMAC 防伪验签
     /// </summary>
     public class ForensicOrchestrator
     {
@@ -114,13 +114,32 @@ namespace HIOps.EndpointSensor
             // 动态识别业务系统 (HIS / PACS / EMR / LIS / YB / OS)
             string bizCode = diag.IsSystemLevelFault ? "OS_ENV" : ResolveBusinessCode(windowTitle, procName);
 
-            // 1. 冻结内存前序因果时光机 (最近 60s 操作流水)
+            // 1. 深度原生 OCR 错误码提取 (针对 #32770 对话框与报错文本)
+            string realOcrText = ocrText;
+            if (string.IsNullOrEmpty(realOcrText) && hWnd != IntPtr.Zero)
+            {
+                realOcrText = NativeOcrEngine.ExtractDialogErrorText(hWnd);
+            }
+
+            // 2. 计算异常指纹
+            string errBasis = !string.IsNullOrEmpty(realOcrText) ? realOcrText : triggerType;
+            string fingerprint = CrashEventLogWatcher.ComputeFingerprint(procName, "main_thread", errBasis);
+
+            // 3. 【Tier 1 告警治理】端侧 5 分钟指纹限流压制 (彻底终结 XXK007 刷屏)
+            int hitCount;
+            if (!FingerprintThrottler.Instance.ShouldDispatch(fingerprint, out hitCount))
+            {
+                // 该异常指纹在 5 分钟滑动窗口内已上报过，在端侧静默压制，不发起重复网络请求
+                return;
+            }
+
+            // 4. 冻结内存前序因果时光机 (最近 60s 操作流水)
             var actionTrailSnapshot = _actionTrail.FreezeAndDump();
 
-            // 2. 抓取瞬时网络微探针时延 (网关、5080 API、1521 Oracle、10051 Zabbix)
+            // 5. 抓取瞬时网络微探针时延 (网关、5080 API、10051 Zabbix)
             var netProbes = await _netProbe.ProbeAllAsync(1500);
 
-            // 3. 截取并脱敏报错窗口图像
+            // 6. 截取并脱敏报错窗口图像
             string thumbBase64 = null;
             try
             {
@@ -134,10 +153,7 @@ namespace HIOps.EndpointSensor
             }
             catch { }
 
-            // 4. 计算指纹
-            string fingerprint = CrashEventLogWatcher.ComputeFingerprint(procName, "main_thread", triggerType);
-
-            // 5. 组装确定性复现包
+            // 7. 组装堆栈与上下文
             string stack = stackTrace;
             if (string.IsNullOrEmpty(stack))
             {
@@ -157,15 +173,23 @@ namespace HIOps.EndpointSensor
             package.ActiveWindowTitle = windowTitle;
             package.ActiveProcessName = procName;
             package.DetectedBusinessSystem = bizCode;
-            package.OcrErrorText = (ocrText != null) ? ocrText : "AutoCaptured";
+            package.OcrErrorText = !string.IsNullOrEmpty(realOcrText) ? realOcrText : "None";
             package.StackTrace = stack;
             package.ActionTrail = actionTrailSnapshot;
             package.NetProbes = netProbes;
             package.ScreenshotThumbBase64 = thumbBase64;
+            package.HitCount = hitCount;
+            package.IsZeroMock = true;
+
+            // 8. 密码学证据防伪签名 (HMAC-SHA256)
+            string rawContentToSign = string.Format("{0}|{1}|{2}|{3}|{4}|{5}", 
+                package.FingerprintHash, package.HostName, package.IpAddress, 
+                package.OccurredAt.Ticks, package.TriggerType, package.HitCount);
+            package.HmacSignature = HmacSigner.ComputeHmacSha256(rawContentToSign, _sensorToken);
 
             sw.Stop();
 
-            // 6. 序列化并入本地暂存队列，由后台出站线程重传
+            // 9. 序列化并入本地暂存队列，由后台出站线程回传
             string json = SimpleJsonSerialize(package);
             _spooler.Enqueue(json);
 

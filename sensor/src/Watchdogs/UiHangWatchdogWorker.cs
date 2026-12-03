@@ -7,8 +7,9 @@ using System.Text;
 namespace HIOps.EndpointSensor.Watchdogs
 {
     /// <summary>
-    /// UI Hang 外部非侵入式看门狗
-    /// 每 3 秒外部探测白名单进程主窗口，超过 5 秒未响应自动判定卡死
+    /// UI Hang 外部非侵入式看门狗与临床微卡顿感知器
+    /// 每 3 秒外部探测白名单进程主窗口，超过 5 秒未响应自动判定假死，
+    /// 并持续感知光标沙漏 (WaitCursor > 3.0s) 微卡顿状态
     /// </summary>
     public class UiHangWatchdogWorker
     {
@@ -29,13 +30,39 @@ namespace HIOps.EndpointSensor.Watchdogs
         [DllImport("user32.dll", SetLastError = true, CharSet = CharSet.Auto)]
         private static extern int GetWindowText(IntPtr hWnd, StringBuilder lpString, int nMaxCount);
 
+        [DllImport("user32.dll")]
+        private static extern IntPtr GetForegroundWindow();
+
+        [StructLayout(LayoutKind.Sequential)]
+        private struct POINT { public int x; public int y; }
+
+        [StructLayout(LayoutKind.Sequential)]
+        private struct CURSORINFO
+        {
+            public Int32 cbSize;
+            public Int32 flags;
+            public IntPtr hCursor;
+            public POINT ptScreenPos;
+        }
+
+        [DllImport("user32.dll")]
+        private static extern bool GetCursorInfo(out CURSORINFO pci);
+
+        [DllImport("user32.dll")]
+        private static extern IntPtr LoadCursor(IntPtr hInstance, int lpCursorName);
+
         private const uint SMTO_ABORTIFHUNG = 0x0002;
         private const uint WM_NULL = 0x0000;
         private const uint TIMEOUT_MS = 5000;
+        private const int IDC_WAIT = 32514;
+
+        private static readonly IntPtr _hWaitCursor = LoadCursor(IntPtr.Zero, IDC_WAIT);
+        private DateTime? _waitCursorStartTime = null;
 
         private readonly HashSet<string> _targetProcesses;
 
         public event Action<Process, IntPtr, string, int> OnHangDetected;
+        public event Action<Process, IntPtr, string, int> OnMicroHangDetected;
 
         public UiHangWatchdogWorker()
         {
@@ -85,6 +112,10 @@ namespace HIOps.EndpointSensor.Watchdogs
             Process[] procs = null;
             try
             {
+                // 1. 检查当前前台窗口光标状态 (微卡顿感知)
+                CheckForegroundCursorState();
+
+                // 2. 检查各目标进程消息响应
                 procs = Process.GetProcesses();
                 foreach (var proc in procs)
                 {
@@ -134,6 +165,43 @@ namespace HIOps.EndpointSensor.Watchdogs
                     }
                 }
             }
+        }
+
+        private void CheckForegroundCursorState()
+        {
+            try
+            {
+                var pci = new CURSORINFO();
+                pci.cbSize = Marshal.SizeOf(typeof(CURSORINFO));
+                if (GetCursorInfo(out pci) && pci.hCursor == _hWaitCursor && _hWaitCursor != IntPtr.Zero)
+                {
+                    if (_waitCursorStartTime == null)
+                    {
+                        _waitCursorStartTime = DateTime.UtcNow;
+                    }
+                    else
+                    {
+                        var waitDuration = (DateTime.UtcNow - _waitCursorStartTime.Value).TotalMilliseconds;
+                        if (waitDuration >= 3000)
+                        {
+                            // 持续沙漏超过 3.0s，触发微卡顿事件
+                            IntPtr fgHwnd = GetForegroundWindow();
+                            if (fgHwnd != IntPtr.Zero && OnMicroHangDetected != null)
+                            {
+                                var titleSb = new StringBuilder(256);
+                                GetWindowText(fgHwnd, titleSb, 256);
+                                OnMicroHangDetected(null, fgHwnd, titleSb.ToString(), (int)waitDuration);
+                            }
+                            _waitCursorStartTime = DateTime.UtcNow; // 重置触发时间，防止过度密集触发
+                        }
+                    }
+                }
+                else
+                {
+                    _waitCursorStartTime = null;
+                }
+            }
+            catch { }
         }
     }
 }

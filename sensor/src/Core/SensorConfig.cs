@@ -18,7 +18,7 @@ namespace HIOps.EndpointSensor.Core
             AgentKey = "hiops_3a2f5033c247fb06d2c8867fee93205fe46bd416d44c1d42d9f3fc2aa2aadaae";
             AgentVersion = "2.2.0";
             HeartbeatIntervalSeconds = 60;
-            ProbeTargets = "Gateway:auto,HIOps_API:192.168.2.17:5080,Oracle_DB:192.168.2.17:1521,Zabbix:192.168.2.18:10051";
+            ProbeTargets = "Gateway:auto,HIOps_API:192.168.2.17:5080,Zabbix:192.168.2.18:10051";
             TargetProcesses = "his_clinic,Mandala.Platform,Mandala,UISHIS,pacs_viewer,ClinicClient,nw,javaw,java,BrowseAttachedReport,LabXpertDmuClient";
         }
 
@@ -50,7 +50,7 @@ namespace HIOps.EndpointSensor.Core
                     }
                     else if (string.Equals(args[i], "--probes", StringComparison.OrdinalIgnoreCase) && i + 1 < args.Length)
                     {
-                        ProbeTargets = args[i + 1].Trim();
+                        ProbeTargets = SanitizeProbeTargets(args[i + 1].Trim());
                     }
                     else if (string.Equals(args[i], "--targets", StringComparison.OrdinalIgnoreCase) && i + 1 < args.Length)
                     {
@@ -95,7 +95,7 @@ namespace HIOps.EndpointSensor.Core
                         }
                         else if (k == "probetargets" || k == "probes" || k == "targets")
                         {
-                            ProbeTargets = v;
+                            ProbeTargets = SanitizeProbeTargets(v);
                         }
                         else if (k == "targetprocesses" || k == "targetprocs" || k == "whitelist")
                         {
@@ -105,6 +105,27 @@ namespace HIOps.EndpointSensor.Core
                 }
             }
             catch { }
+        }
+
+        private static string SanitizeProbeTargets(string raw)
+        {
+            if (string.IsNullOrEmpty(raw))
+                return "Gateway:auto,HIOps_API:192.168.2.17:5080,Zabbix:192.168.2.18:10051";
+
+            var parts = raw.Split(new[] { ',', ';' }, StringSplitOptions.RemoveEmptyEntries);
+            var kept = new System.Collections.Generic.List<string>();
+            foreach (var p in parts)
+            {
+                string item = p.Trim();
+                if (string.IsNullOrEmpty(item)) continue;
+                // 剔除历史模板遗留的 192.168.2.17:1521 (Oracle_DB) 探测项
+                if (item.IndexOf("192.168.2.17:1521", StringComparison.OrdinalIgnoreCase) >= 0)
+                    continue;
+                kept.Add(item);
+            }
+            if (kept.Count == 0)
+                return "Gateway:auto,HIOps_API:192.168.2.17:5080,Zabbix:192.168.2.18:10051";
+            return string.Join(",", kept.ToArray());
         }
     }
 }

@@ -1,11 +1,11 @@
 @echo off
 chcp 65001 >nul
-title HIOps Endpoint Sensor - ç»ˆç«¯å¸è½½ç¨‹åº
+title HIOps Endpoint Sensor - ÖÕ¶ËÐ¶ÔØ³ÌÐò
 
-:: 1. è‡ªåŠ¨ç®¡ç†å‘˜æƒé™ææƒ
+:: 1. ×Ô¶¯¹ÜÀíÔ±È¨ÏÞÌáÈ¨
 >nul 2>&1 "%SYSTEMROOT%\system32\cacls.exe" "%SYSTEMROOT%\system32\config\system"
 if '%errorlevel%' NEQ '0' (
-    echo [HIOps] æ­£åœ¨è¯·æ±‚ç®¡ç†å‘˜æƒé™ä»¥å¸è½½æœåŠ¡...
+    echo [HIOps] ÕýÔÚÇëÇó¹ÜÀíÔ±È¨ÏÞÒÔÐ¶ÔØ·þÎñ...
     echo Set UAC = CreateObject^("Shell.Application"^) > "%temp%\getadmin.vbs"
     echo UAC.ShellExecute "%~s0", "", "", "runas", 1 >> "%temp%\getadmin.vbs"
     "%temp%\getadmin.vbs"
@@ -14,16 +14,16 @@ if '%errorlevel%' NEQ '0' (
 if exist "%temp%\getadmin.vbs" ( del "%temp%\getadmin.vbs" )
 
 echo ========================================================
-echo        HIOps åŒ»é™¢æ™ºèƒ½ä¿¡æ¯è¿ç»´å¹³å° â€” ç»ˆç«¯æŽ¢é’ˆå¸è½½
+echo        HIOps Ò½ÔºÖÇÄÜÐÅÏ¢ÔËÎ¬Æ½Ì¨ ¡ª ÖÕ¶ËÌ½ÕëÐ¶ÔØ
 echo ========================================================
 
-echo [1/3] æ­£åœ¨åœæ­¢è¿è¡Œä¸­çš„æŽ¢é’ˆè¿›ç¨‹...
+echo [1/3] ÕýÔÚÍ£Ö¹ÔËÐÐÖÐµÄÌ½Õë½ø³Ì...
 taskkill /f /im HIOps.EndpointSensor.exe >nul 2>&1
 
-echo [2/3] æ³¨é”€è®¡åˆ’ä»»åŠ¡å¼€æœºè‡ªå¯ (schtasks)...
+echo [2/3] ×¢Ïú¼Æ»®ÈÎÎñ¿ª»ú×ÔÆô (schtasks)...
 schtasks /delete /tn "HIOps_Endpoint_Sensor" /f >nul 2>&1
 
-echo [3/3] æ¸…ç†å®‰è£…æ–‡ä»¶ä¸Žæœ¬åœ°ç¼“å­˜ç›®å½•...
+echo [3/3] ÇåÀí°²×°ÎÄ¼þÓë±¾µØ»º´æÄ¿Â¼...
 if exist "%ProgramFiles%\HIOps" (
     rd /s /q "%ProgramFiles%\HIOps" >nul 2>&1
 )
@@ -32,7 +32,7 @@ if exist "%ProgramData%\HIOps\spool" (
 )
 
 echo ========================================================
-echo [æˆåŠŸ] HIOps ç»ˆç«¯æŽ¢é’ˆå·²å®Œå…¨å¸è½½å¹¶æ¸…ç†å®Œæ¯•ï¼
+echo [³É¹¦] HIOps ÖÕ¶ËÌ½ÕëÒÑÍêÈ«Ð¶ÔØ²¢ÇåÀíÍê±Ï£¡
 echo ========================================================
 timeout /t 3 >nul
 exit /B 0
