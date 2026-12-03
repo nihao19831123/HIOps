@@ -31,6 +31,14 @@ if (Test-Path "$ScriptDir\patch.sql") {
     Write-Host "[提示] 检测到可选数据库补丁 patch.sql，一并纳入补丁包..." -ForegroundColor Magenta
     Copy-Item "$ScriptDir\patch.sql" "$TempDir\" -Force
 }
+if (Test-Path "$ScriptDir\forensic_gateway.py") {
+    Write-Host "[提示] 检测到智能网关与专业 RCA 核心 forensic_gateway.py，纳入补丁包..." -ForegroundColor Magenta
+    Copy-Item "$ScriptDir\forensic_gateway.py" "$TempDir\" -Force
+}
+if (Test-Path "$ScriptDir\client-agent\HIOps-EndpointSensor-Setup.exe") {
+    Write-Host "[提示] 检测到最新终端探针安装包，同步纳入补丁包分发目录..." -ForegroundColor Magenta
+    Copy-Item "$ScriptDir\client-agent\HIOps-EndpointSensor-Setup.exe" "$TempDir\" -Force
+}
 
 Write-Host "[2/3] 正在使用 tar 压缩生成超轻量补丁包 (约 1.8MB)..." -ForegroundColor Yellow
 Push-Location $TempDir

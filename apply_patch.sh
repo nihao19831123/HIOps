@@ -73,7 +73,12 @@ elif [ -d "$PATCH_DIR/api/wwwroot" ]; then
     echo "  -> 前端 UI 页面与资产已更新。"
 fi
 
-# 更新取证与时光机服务
+# 更新取证与时光机服务及智能透明网关
+if [ -f "$PATCH_DIR/forensic_gateway.py" ]; then
+    cp -f "$PATCH_DIR/forensic_gateway.py" "/opt/hiops/forensic_gateway.py"
+    chmod +x "/opt/hiops/forensic_gateway.py"
+    echo "  -> 智能透明网关与专业 RCA 核心服务 (forensic_gateway.py) 已更新。"
+fi
 if [ -f "$PATCH_DIR/forensic_receiver.py" ]; then
     cp -f "$PATCH_DIR/forensic_receiver.py" "/opt/hiops/forensic_receiver.py"
     chmod +x "/opt/hiops/forensic_receiver.py"
@@ -90,7 +95,11 @@ mkdir -p "$TARGET_DIR/wwwroot/downloads"
 chown -R hiops:hiops "$TARGET_DIR" 2>/dev/null || chown -R root:root "$TARGET_DIR" 2>/dev/null || true
 
 # 4. 执行增量数据库索引与性能优化
-echo -e "\n${COLOR_CYAN}[4/6] 应用 PostgreSQL 数据库优化索引...${COLOR_RESET}"
+echo -e "\n${COLOR_CYAN}[4/6] 应用 PostgreSQL 数据库优化索引与业务黄金指标结构...${COLOR_RESET}"
+if [ -f "$PATCH_DIR/patch.sql" ]; then
+    echo "  -> 正在应用完整增量补丁 patch.sql (业务黄金指标/大模型研判反馈/DLP/抗告警风暴)..."
+    su - postgres -c "psql -d hiops -f '$PATCH_DIR/patch.sql'" >/dev/null 2>&1 || true
+fi
 su - postgres -c "psql -d hiops" << 'EOF' >/dev/null 2>&1 || true
 CREATE INDEX IF NOT EXISTS idx_ah_distinct_fast ON "AgentHeartbeats" ("AgentId", "ReportedAt" DESC);
 UPDATE "Incidents" SET "Status" = 2 WHERE "Title" LIKE '%XXK007%' AND "Status" = 0;

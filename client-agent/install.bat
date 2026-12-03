@@ -40,13 +40,17 @@ if "!COPY_SUCCESS!"=="0" (
     exit /b 1
 )
 
-:: 5. 配置文件部署 (若目标机已有 config.ini 则保留，若无则写入)
+:: 5. 配置文件部署 (若目标机已有 config.ini 则保留既有地址，但自动剔除废弃模板 192.168.2.17:1521)
 if exist "config.ini" (
     if not exist "%TARGET_DIR%\config.ini" (
         copy /Y "config.ini" "%TARGET_DIR%\" >> "%ProgramData%\HIOps\install.log" 2>&1
+    ) else (
+        powershell -NoProfile -Command "if (Test-Path '%TARGET_DIR%\config.ini') { (Get-Content '%TARGET_DIR%\config.ini') -replace ',?Oracle_DB:192\.168\.2\.17:1521,?', '' -replace '192\.168\.2\.17:1521,?', '' | Set-Content '%TARGET_DIR%\config.ini' -Encoding UTF8 }" >nul 2>&1
     )
     if not exist "%ProgramData%\HIOps\config.ini" (
         copy /Y "config.ini" "%ProgramData%\HIOps\" >> "%ProgramData%\HIOps\install.log" 2>&1
+    ) else (
+        powershell -NoProfile -Command "if (Test-Path '%ProgramData%\HIOps\config.ini') { (Get-Content '%ProgramData%\HIOps\config.ini') -replace ',?Oracle_DB:192\.168\.2\.17:1521,?', '' -replace '192\.168\.2\.17:1521,?', '' | Set-Content '%ProgramData%\HIOps\config.ini' -Encoding UTF8 }" >nul 2>&1
     )
 )
 

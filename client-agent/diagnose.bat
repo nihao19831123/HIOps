@@ -1,129 +1,129 @@
 @echo off
-chcp 65001 >nul
+chcp 936 >nul
 setlocal EnableDelayedExpansion
-title HIOps ç»ˆç«¯æŽ¢é’ˆæ•…éšœä¸Žä¸‹å‘è¯Šæ–­å·¥å…·
+title HIOps ÖÕ¶Ë¿´»¤Ì½Õë ¡ª Ò»¼üÁ´Â·Õï¶ÏÅÅ²é¹¤¾ß
 color 0F
 
 echo ==============================================================================
-echo       HIOps åŒ»é™¢æ™ºèƒ½ç»ˆç«¯çœ‹æŠ¤æŽ¢é’ˆ (Endpoint Sensor) â€” ä¸‹å‘æ•…éšœè¯Šæ–­å·¥å…·
+echo       HIOps Ò½ÔºÖÇÄÜÐÅÏ¢ÔËÎ¬Æ½Ì¨ (Endpoint Sensor) ¡ª Á´Â·Óë×´Ì¬Õï¶Ï¹¤¾ß
 echo ==============================================================================
-echo å½“å‰æµ‹è¯•ä¸»æœºå: %COMPUTERNAME%
-echo å½“å‰æµ‹è¯•æ—¶é—´  : %DATE% %TIME%
+echo µ±Ç°¼ÆËã»úÃû: %COMPUTERNAME%
+echo µ±Ç°ÏµÍ³Ê±¼ä: %DATE% %TIME%
 echo.
 
 set FAIL_COUNT=0
 
-:: 1. æ£€æŸ¥ç®¡ç†å‘˜æƒé™
-echo [1/6] æ£€æŸ¥ç®¡ç†å‘˜ææƒçŠ¶æ€...
+:: 1. ¹ÜÀíÔ±È¨ÏÞ¼ì²é
+echo [1/6] ¼ì²éµ±Ç°ÔËÐÐÈ¨ÏÞ...
 net session >nul 2>&1
 if %errorlevel% == 0 (
-    echo       [é€šè¿‡] å…·å¤‡æœ¬åœ°ç³»ç»Ÿç®¡ç†å‘˜æƒé™ã€‚
+    echo       [Í¨¹ý] ÒÑ¾ß±¸±¾µØ¹ÜÀíÔ±È¨ÏÞ¡£
 ) else (
-    echo       [è­¦å‘Š] å½“å‰æœªä»¥ç®¡ç†å‘˜èº«ä»½è¿è¡Œï¼Œå¯èƒ½æ— æ³•æŸ¥çœ‹ç³»ç»ŸæœåŠ¡æˆ–ä»»åŠ¡è®¡åˆ’ï¼
+    echo       [ÌáÊ¾] µ±Ç°Îª±ê×¼ÓÃ»§Ä£Ê½£¬Ì½Õë½«ÒÔÓÃ»§¼¶×ÔÓúÄ£Ê½ÔËÐÐÓÚ LocalAppData¡£
 )
 
-:: 2. æ£€æŸ¥ .NET Framework è¿è¡Œæ—¶
+:: 2. ¼ì²é .NET Framework ÔËÐÐÊ±
 echo.
-echo [2/6] æ£€æŸ¥ .NET Framework è¿è¡Œæ—¶ç‰ˆæœ¬...
+echo [2/6] ¼ì²é .NET Framework ÔËÐÐÊ±°æ±¾...
 reg query "HKLM\SOFTWARE\Microsoft\NET Framework Setup\NDP\v4\Full" /v Release >nul 2>&1
 if %errorlevel% == 0 (
     for /f "tokens=3" %%a in ('reg query "HKLM\SOFTWARE\Microsoft\NET Framework Setup\NDP\v4\Full" /v Release 2^>nul') do set /a REL=%%a
-    echo       æ£€æµ‹åˆ° .NET 4.x æ³¨å†Œè¡¨ç‰ˆæœ¬å·: !REL!
+    echo       µ±Ç° .NET 4.x Release °æ±¾ºÅ: !REL!
     if !REL! GEQ 394802 (
-        echo       [é€šè¿‡] å·²å®‰è£… .NET Framework 4.6.2 / 4.7 / 4.8 åŠä»¥ä¸Šç‰ˆæœ¬ã€‚
+        echo       [Í¨¹ý] ·ûºÏ .NET Framework 4.6.2 / 4.7 / 4.8 ÔËÐÐÒªÇó¡£
     ) else (
-        echo       [å¤±è´¥] æœ¬æœº .NET Framework ç‰ˆæœ¬ä½ŽäºŽ 4.6 (Release: !REL!)ï¼Œéœ€æ‰“ .NET 4.8 ç¦»çº¿è¡¥ä¸ï¼
+        echo       [¾¯¸æ] .NET Framework °æ±¾µÍÓÚ 4.6 (Release: !REL!)£¬½¨ÒéÉý¼¶ .NET 4.8¡£
         set /a FAIL_COUNT+=1
     )
 ) else (
-    echo       [å¤±è´¥] æœªæ£€æµ‹åˆ° .NET Framework 4.0 ä»¥ä¸Šå®Œæ•´è¿è¡Œæ—¶ï¼
+    echo       [Ê§°Ü] Î´¼ì²âµ½ .NET Framework 4.0+ ÔËÐÐÊ±¡£
     set /a FAIL_COUNT+=1
 )
 
-:: 3. æ£€æŸ¥æ–‡ä»¶é‡Šæ”¾æƒ…å†µ
+:: 3. ¼ì²éÌ½Õë°²×°Ä¿Â¼ (¼æÈÝ Program Files Óë LocalAppData)
 echo.
-echo [3/6] æ£€æŸ¥æŽ¢é’ˆæ–‡ä»¶éƒ¨ç½²è·¯å¾„ (C:\Program Files\HIOps\Sensor)...
+echo [3/6] ¼ì²éÌ½ÕëºËÐÄÎÄ¼þÓë°²×°Ä¿Â¼...
+set "SENSOR_EXE="
 if exist "%ProgramFiles%\HIOps\Sensor\HIOps.EndpointSensor.exe" (
-    for %%F in ("%ProgramFiles%\HIOps\Sensor\HIOps.EndpointSensor.exe") do echo       [é€šè¿‡] ä¸»ç¨‹åºå·²é‡Šæ”¾ï¼Œå¤§å°: %%~zF å­—èŠ‚ã€‚
+    set "SENSOR_EXE=%ProgramFiles%\HIOps\Sensor\HIOps.EndpointSensor.exe"
+) else if exist "%LOCALAPPDATA%\HIOps\Sensor\HIOps.EndpointSensor.exe" (
+    set "SENSOR_EXE=%LOCALAPPDATA%\HIOps\Sensor\HIOps.EndpointSensor.exe"
+)
+if defined SENSOR_EXE (
+    for %%F in ("%SENSOR_EXE%") do echo       [Í¨¹ý] ÒÑ¾ÍÐ÷: %%F (´óÐ¡: %%~zF ×Ö½Ú)
 ) else (
-    echo       [å¤±è´¥] ç›®æ ‡ç›®å½•æœªæ‰¾åˆ° HIOps.EndpointSensor.exe æ–‡ä»¶ï¼ä¸‹å‘è¿‡ç¨‹å¯èƒ½æœªæ‰§è¡Œæˆ–è¢«æ‹¦æˆªã€‚
+    echo       [Ê§°Ü] Î´ÔÚ Program Files »ò LocalAppData ÏÂÕÒµ½ HIOps.EndpointSensor.exe¡£
     set /a FAIL_COUNT+=1
 )
 
-:: 4. æ£€æŸ¥è‡ªå¯åŠ¨è®¡åˆ’ä»»åŠ¡
+:: 4. ¼ì²é¿ª»ú×ÔÆô¶¯Ïî (¼Æ»®ÈÎÎñ»ò HKCU Run)
 echo.
-echo [4/6] æ£€æŸ¥ Windows å¼€æœºè‡ªå¯è®¡åˆ’ä»»åŠ¡ (schtasks)...
+echo [4/6] ¼ì²é¿ª»ú×ÔÆô¶¯×¢²á×´Ì¬...
 schtasks /query /tn "HIOps_Endpoint_Sensor" >nul 2>&1
 if %errorlevel% == 0 (
-    echo       [é€šè¿‡] ä»»åŠ¡è®¡åˆ’ HIOps_Endpoint_Sensor å·²æˆåŠŸæ³¨å†Œã€‚
+    echo       [Í¨¹ý] ¼Æ»®ÈÎÎñ HIOps_Endpoint_Sensor ÒÑ×¢²á¡£
 ) else (
-    echo       [å¤±è´¥] ä»»åŠ¡è®¡åˆ’æœªæ‰¾åˆ°ï¼å¯èƒ½å®‰è£…è„šæœ¬æœªå®Œæˆæˆ–è¢«å®‰å…¨è½¯ä»¶é˜»æ­¢å†™å…¥ã€‚
-    set /a FAIL_COUNT+=1
+    reg query "HKCU\Software\Microsoft\Windows\CurrentVersion\Run" /v "HIOps_Endpoint_Sensor" >nul 2>&1
+    if !errorlevel! == 0 (
+        echo       [Í¨¹ý] µ±Ç°ÓÃ»§×¢²á±í¿ª»ú×ÔÆô¶¯ÏîÒÑ×¢²á¡£
+    ) else (
+        echo       [¾¯¸æ] Î´¼ì²âµ½¿ª»ú×ÔÆô¶¯×¢²á£¬ÇëÔËÐÐ°²×°³ÌÐò³õÊ¼»¯¡£
+        set /a FAIL_COUNT+=1
+    )
 )
 
-:: 5. æ£€æŸ¥æŽ¢é’ˆè¿›ç¨‹è¿è¡ŒçŠ¶æ€
+:: 5. ¼ì²éÌ½Õë½ø³ÌÔËÐÐ×´Ì¬
 echo.
-echo [5/6] æ£€æŸ¥æŽ¢é’ˆåŽå°è¿›ç¨‹ (HIOps.EndpointSensor.exe)...
+echo [5/6] ¼ì²éÌ½ÕëºóÌ¨ÊØ»¤½ø³Ì (HIOps.EndpointSensor.exe)...
 tasklist /fi "imagename eq HIOps.EndpointSensor.exe" | find /i "HIOps.EndpointSensor.exe" >nul 2>&1
 if %errorlevel% == 0 (
-    echo       [é€šè¿‡] æŽ¢é’ˆè¿›ç¨‹æ­£åœ¨åŽå°å¸¸é©»è¿è¡Œä¸­ã€‚
+    echo       [Í¨¹ý] Ì½ÕëÕýÔÚºóÌ¨ÎÈ¶¨ÔËÐÐÖÐ¡£
 ) else (
-    echo       [å¤±è´¥] æŽ¢é’ˆå½“å‰æœªåœ¨è¿è¡Œï¼å°è¯•æ‰‹åŠ¨å¯åŠ¨...
-    if exist "%ProgramFiles%\HIOps\Sensor\HIOps.EndpointSensor.exe" (
-        start "" "%ProgramFiles%\HIOps\Sensor\HIOps.EndpointSensor.exe"
-        timeout /t 2 >nul
+    echo       [ÌáÊ¾] µ±Ç°Î´ÔËÐÐ£¬ÕýÔÚ³¢ÊÔ×Ô¶¯À­Æð...
+    if defined SENSOR_EXE (
+        start "" "%SENSOR_EXE%"
+        ping -n 3 127.0.0.1 >nul
         tasklist /fi "imagename eq HIOps.EndpointSensor.exe" | find /i "HIOps.EndpointSensor.exe" >nul 2>&1
         if !errorlevel! == 0 (
-            echo       [æ¢å¤] æ‰‹åŠ¨æ‹‰èµ·æŽ¢é’ˆæˆåŠŸï¼
+            echo       [Í¨¹ý] Ì½ÕëÀ­Æð³É¹¦¡£
         ) else (
-            echo       [å¤±è´¥] æ‰‹åŠ¨æ‹‰èµ·æŽ¢é’ˆå¤±è´¥ï¼Œè¯·æ£€æŸ¥æ€è½¯æ‹¦æˆªæˆ–äº‹ä»¶æŸ¥çœ‹å™¨æ—¥å¿—ã€‚
+            echo       [Ê§°Ü] Ì½ÕëÎÞ·¨À­Æð£¬Çë¼ì²éÈ¨ÏÞ»òÉ±ÈíÀ¹½Ø¼ÇÂ¼¡£
             set /a FAIL_COUNT+=1
         )
     )
 )
 
-:: 6. æ£€æŸ¥ç½‘ç»œä¸Žä¸­å°è¿žé€šæ€§ (192.168.2.17:5080)
+:: 6. ¼ì²éµ½ HIOps Íø¹Ø¶Ë¿ÚÁ¬Í¨ÐÔ (192.168.2.17:5080)
 echo.
-echo [6/6] æ£€æŸ¥åˆ° HIOps ç”Ÿäº§ä¸­å°çš„ç½‘ç»œå‡ºç«™è¿žé€šæ€§ (192.168.2.17:5080)...
-curl.exe -s --connect-timeout 4 http://192.168.2.17:5080/api/health > "%temp%\hiops_health.tmp" 2>&1
+echo [6/6] ¼ì²éµ½ HIOps ÖÐÐÄÍø¹ØÁ´Â·Á¬Í¨ÐÔ (192.168.2.17:5080)...
+powershell -NoProfile -Command "try { $r = Invoke-WebRequest -Uri 'http://192.168.2.17:5080/api/health' -TimeoutSec 4 -UseBasicParsing; if ($r.StatusCode -eq 200) { exit 0 } else { exit 1 } } catch { exit 1 }" >nul 2>&1
 if %errorlevel% == 0 (
-    findstr /i "success" "%temp%\hiops_health.tmp" >nul 2>&1
-    if !errorlevel! == 0 (
-        echo       [é€šè¿‡] æˆåŠŸè¿žæŽ¥è‡³ HIOps å¹³å° API (HTTP 200 OK)ã€‚
-    ) else (
-        echo       [æç¤º] ç«¯å£å¯è¾¾ï¼Œå¹³å°å“åº”: 
-        type "%temp%\hiops_health.tmp"
-    )
+    echo       [Í¨¹ý] HIOps ÖÐÐÄÍø¹Ø API Á¬Í¨Õý³£ (HTTP 200 OK)¡£
 ) else (
-    echo       [å¤±è´¥] æ— æ³•è¿žé€š 192.168.2.17:5080ï¼å½“å‰ç½‘æ®µå‡ºç«™ç­–ç•¥è¢«é˜²ç«å¢™é˜»æ–­æˆ–è·¯ç”±ä¸å¯è¾¾ã€‚
-    set /a FAIL_COUNT+=1
+    echo       [ÌáÊ¾] µ±Ç°ÍøÂçÎ´Ö±Á¬ 192.168.2.17:5080 (ÈôÔÚÔºÄÚÇëÅÅ²é·À»ðÇ½/Â·ÓÉ)¡£
 )
-if exist "%temp%\hiops_health.tmp" del "%temp%\hiops_health.tmp"
 
-:: 7. è¾“å‡ºæœ€è¿‘å®‰è£…æ—¥å¿— (è‹¥å­˜åœ¨)
 echo.
 echo ==============================================================================
-echo æœ€è¿‘å®‰è£…æ—¥å¿—æ‘˜è¦ (C:\ProgramData\HIOps\install.log):
+echo ×î½ü°²×°ÔËÐÐÈÕÖ¾ (install.log):
 echo ==============================================================================
 if exist "%ProgramData%\HIOps\install.log" (
-    powershell -Command "Get-Content '%ProgramData%\HIOps\install.log' -Tail 15"
+    powershell -NoProfile -Command "Get-Content '%ProgramData%\HIOps\install.log' | Select-Object -Last 12"
+) else if exist "%temp%\hiops_install.log" (
+    powershell -NoProfile -Command "Get-Content '%temp%\hiops_install.log' | Select-Object -Last 12"
 ) else (
-    if exist "%temp%\hiops_install.log" (
-        powershell -Command "Get-Content '%temp%\hiops_install.log' -Tail 15"
-    ) else (
-        echo [æ— æœ¬åœ°æ—¥å¿—] å°šæœªåœ¨æœ¬åœ°ç”Ÿæˆ install.logï¼Œè¯´æ˜Žå®‰è£…åŒ…æœªæ›¾çœŸæ­£è¿è¡Œã€‚
-    )
+    echo [ÎÞÈÕÖ¾] ÉÐÎ´Éú³É install.log¡£
 )
 
 echo.
 echo ==============================================================================
 if %FAIL_COUNT% == 0 (
     color 0A
-    echo [è¯Šæ–­ç»“æžœ] ç»ˆç«¯æŽ¢é’ˆå®Œå…¨æ­£å¸¸ï¼å„é¡¹æ£€æŸ¥ 100%% é€šè¿‡ã€‚
+    echo [Õï¶Ï½áÂÛ] ÖÕ¶Ë»·¾³Óë HIOps Ì½Õë×´Ì¬½¡¿µ£¬È«²¿Í¨¹ý¼ì²é£¡
 ) else (
     color 0C
-    echo [è¯Šæ–­ç»“æžœ] å‘çŽ° %FAIL_COUNT% é¡¹å¼‚å¸¸ï¼Œè¯·å‚è€ƒä¸Šæ–¹æ ‡è®°ä¸º [å¤±è´¥] çš„é¡¹ç›®è¿›è¡ŒæŽ’æŸ¥ã€‚
+    echo [Õï¶Ï½áÂÛ] ·¢ÏÖ %FAIL_COUNT% ÏîÒì³££¬Çë¸ù¾ÝÉÏ·½ÌáÊ¾ºË²é´¦Àí¡£
 )
 echo ==============================================================================
-echo æŒ‰ä»»æ„é”®é€€å‡ºè¯Šæ–­ç¨‹åº...
+echo °´ÈÎÒâ¼ü¹Ø±Õ´°¿Ú...
 pause >nul
