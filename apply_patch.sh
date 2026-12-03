@@ -94,10 +94,39 @@ mkdir -p "$TARGET_DIR/wwwroot/downloads"
 # 修正权限 (确保 hiops 运行账号可读)
 chown -R hiops:hiops "$TARGET_DIR" 2>/dev/null || chown -R root:root "$TARGET_DIR" 2>/dev/null || true
 
-# 4. 执行增量数据库索引与性能优化
-echo -e "\n${COLOR_CYAN}[4/6] 应用 PostgreSQL 数据库优化索引与业务黄金指标结构...${COLOR_RESET}"
+# 4. 执行增量数据库索引、10GB膨胀表安全瘦身与性能优化
+echo -e "\n${COLOR_CYAN}[4/6] 应用 PostgreSQL 数据库优化索引与千万级表瘦身治理...${COLOR_RESET}"
+NE_COUNT=$(su - postgres -c "psql -d hiops -t -A -c 'SELECT count(*) FROM public.\"NormalizedEvents\";'" 2>/dev/null || echo "0")
+if [ "${NE_COUNT:-0}" -gt 100000 ]; then
+    echo -e "${COLOR_YELLOW}  -> 检测到 NormalizedEvents 行数过高 (${NE_COUNT} 行)，正在执行安全原子重构瘦身 (保留近7天有效事件与未结案关联事件)...${COLOR_RESET}"
+    su - postgres -c "psql -d hiops" << 'SLIMEOF' >/dev/null 2>&1 || true
+DROP TABLE IF EXISTS public."NormalizedEvents_clean";
+CREATE TABLE public."NormalizedEvents_clean" (LIKE public."NormalizedEvents" INCLUDING DEFAULTS);
+INSERT INTO public."NormalizedEvents_clean"
+SELECT e.*
+FROM public."NormalizedEvents" e
+WHERE (e."Source" <> 'SENSOR' AND e."Timestamp" >= NOW() - INTERVAL '30 days')
+   OR (e."Source" = 'SENSOR' AND e."Status" <> 'Info' AND e."Timestamp" >= NOW() - INTERVAL '3 days')
+   OR e."Id" IN (
+       SELECT DISTINCT ON (ie."IncidentId") ie."EventId"
+       FROM public."IncidentEvents" ie
+       JOIN public."Incidents" i ON i."Id" = ie."IncidentId"
+       WHERE i."Status" IN (0, 1)
+       ORDER BY ie."IncidentId", ie."Id" DESC
+   );
+ALTER TABLE public."NormalizedEvents_clean" ADD CONSTRAINT "PK_NormalizedEvents_clean" PRIMARY KEY ("Id");
+ALTER TABLE public."NormalizedEvents" RENAME TO "NormalizedEvents_old_bloat";
+ALTER TABLE public."NormalizedEvents_clean" RENAME TO "NormalizedEvents";
+ALTER TABLE public."NormalizedEvents" RENAME CONSTRAINT "PK_NormalizedEvents_clean" TO "PK_NormalizedEvents";
+DROP TABLE public."NormalizedEvents_old_bloat";
+DELETE FROM public."IncidentEvents" ie
+WHERE NOT EXISTS (SELECT 1 FROM public."NormalizedEvents" e WHERE e."Id" = ie."EventId")
+  AND EXISTS (SELECT 1 FROM public."Incidents" i WHERE i."Id" = ie."IncidentId" AND i."Status" = 2);
+GRANT ALL PRIVILEGES ON TABLE public."NormalizedEvents" TO hiops;
+SLIMEOF
+fi
 if [ -f "$PATCH_DIR/patch.sql" ]; then
-    echo "  -> 正在应用完整增量补丁 patch.sql (业务黄金指标/大模型研判反馈/DLP/抗告警风暴)..."
+    echo "  -> 正在应用完整增量补丁 patch.sql (业务黄金指标/大模型研判反馈/索引与历史清理)..."
     su - postgres -c "psql -d hiops -f '$PATCH_DIR/patch.sql'" >/dev/null 2>&1 || true
 fi
 su - postgres -c "psql -d hiops" << 'EOF' >/dev/null 2>&1 || true

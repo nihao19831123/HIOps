@@ -1268,11 +1268,11 @@ def save_to_db(host, ip, trigger, win_title, proc_name, ocr_error, stack_trace, 
             LIMIT 1;
         END IF;
 
-        -- 5 分钟滑动窗口空间聚类与同机报警折叠 (Tier 2/3 告警治理，终结刷屏)
+        -- 5 分钟滑动窗口空间聚类与同机报警折叠 (Tier 2/3 告警治理，终结刷屏与 NormalizedEvents 千万级膨胀)
         SELECT "Id" INTO v_existing_inc_id
         FROM "Incidents"
         WHERE ("RootAssetId" = v_asset_id OR "Title" LIKE '% ' || '{pg_esc(host)}' || ' %')
-          AND "Status" = {inc_status_val}
+          AND ("Status" = {inc_status_val} OR ({inc_status_val} = 0 AND "Status" IN (0, 1)))
           AND "Severity" = {severity}
           AND "StartedAt" >= NOW() - INTERVAL '5 minutes'
         ORDER BY "StartedAt" DESC
@@ -1281,21 +1281,25 @@ def save_to_db(host, ip, trigger, win_title, proc_name, ocr_error, stack_trace, 
         IF v_existing_inc_id IS NOT NULL THEN
             v_inc_id := v_existing_inc_id;
             UPDATE "Incidents"
-            SET "Summary" = "Summary" || ' [已合并重复上报]',
+            SET "Summary" = CASE
+                    WHEN length("Summary") < 3000 AND "Summary" NOT LIKE '%[已合并重复上报]%'
+                    THEN "Summary" || ' [已合并重复上报]'
+                    ELSE "Summary"
+                END,
                 "Confidence" = GREATEST("Confidence", {confidence})
             WHERE "Id" = v_existing_inc_id;
         ELSE
             v_inc_id := '{inc_id}';
             INSERT INTO "Incidents" ("Id", "Title", "Status", "Severity", "StartedAt", "RootAssetId", "RootCause", "ResolvedReason", "Confidence", "BusinessImpact", "Summary")
             VALUES (v_inc_id, '{pg_esc(title)[:500]}', {inc_status_val}, {severity}, '{now}', v_asset_id, '{pg_esc(inc_root_cause)}', {resolved_reason_sql}, {confidence}, '{pg_esc(impact)[:500]}', '{pg_esc(inc_summary)}');
+
+            INSERT INTO "NormalizedEvents" ("Id", "EventId", "Timestamp", "Source", "AssetId", "EventType", "Severity", "Status", "Title", "Description", "Fingerprint")
+            VALUES ('{evt_id}', 'EVT-{inc_id[:8]}', '{now}', 'SENSOR', v_asset_id, '{pg_esc(trigger)[:60]}', '{evt_sev}', '{evt_status_val}', '桌面故障快照: {pg_esc(host)[:500]}', '{pg_esc(desc)}', '{pg_esc(fingerprint)[:250]}');
+
+            INSERT INTO "IncidentEvents" ("Id", "IncidentId", "EventId", "Relation")
+            VALUES ('{rel_id}', v_inc_id, '{evt_id}', 'Trigger');
+            {audit_sql}
         END IF;
-
-        INSERT INTO "NormalizedEvents" ("Id", "EventId", "Timestamp", "Source", "AssetId", "EventType", "Severity", "Status", "Title", "Description", "Fingerprint")
-        VALUES ('{evt_id}', 'EVT-{inc_id[:8]}', '{now}', 'SENSOR', v_asset_id, '{pg_esc(trigger)[:60]}', '{evt_sev}', '{evt_status_val}', '桌面故障快照: {pg_esc(host)[:500]}', '{pg_esc(desc)}', '{pg_esc(fingerprint)[:250]}');
-
-        INSERT INTO "IncidentEvents" ("Id", "IncidentId", "EventId", "Relation")
-        VALUES ('{rel_id}', v_inc_id, '{evt_id}', 'Trigger');
-        {audit_sql}
         {cluster_sql}
     END $HIOPS_DO$;
     """
@@ -2089,10 +2093,56 @@ class GatewayHandler(http.server.BaseHTTPRequestHandler):
         sys.stderr.write(f"[{datetime.datetime.now().strftime('%Y-%m-%d %H:%M:%S')}] {self.address_string()} {format % args}\n")
 
 
+def _start_db_retention_janitor():
+    """后台数据库自动保洁线程：每 6 小时自动清理超期冗余流水，防止 NormalizedEvents/AgentProcesses 再次膨胀至 GB 级。"""
+    def _worker():
+        time.sleep(30)
+        while True:
+            try:
+                sql_clean = """
+                DELETE FROM public."NormalizedEvents"
+                WHERE ctid IN (
+                    SELECT ctid FROM public."NormalizedEvents"
+                    WHERE ("Source" = 'SENSOR' AND "Status" = 'Info' AND "Timestamp" < NOW() - INTERVAL '7 days')
+                       OR ("Timestamp" < NOW() - INTERVAL '30 days' AND "Status" IN ('Resolved', 'RESOLVED', 'Info'))
+                    LIMIT 20000
+                );
+                DELETE FROM public."AgentProcesses"
+                WHERE ctid IN (
+                    SELECT p.ctid FROM public."AgentProcesses" p
+                    JOIN public."AgentHeartbeats" h ON h."Id" = p."HeartbeatId"
+                    WHERE h."ReportedAt" < NOW() - INTERVAL '7 days'
+                    LIMIT 50000
+                );
+                DELETE FROM public."AgentTcpConnections"
+                WHERE ctid IN (
+                    SELECT c.ctid FROM public."AgentTcpConnections" c
+                    JOIN public."AgentHeartbeats" h ON h."Id" = c."HeartbeatId"
+                    WHERE h."ReportedAt" < NOW() - INTERVAL '7 days'
+                    LIMIT 50000
+                );
+                DELETE FROM public."AgentHeartbeats"
+                WHERE ctid IN (
+                    SELECT ctid FROM public."AgentHeartbeats"
+                    WHERE "ReportedAt" < NOW() - INTERVAL '14 days'
+                    LIMIT 20000
+                );
+                """
+                run_psql(sql_clean, timeout=30)
+            except Exception as ex:
+                print(f"[DB JANITOR WARN] {ex}", flush=True)
+            time.sleep(21600)
+
+    t = threading.Thread(target=_worker, daemon=True)
+    t.start()
+    return t
+
+
 if __name__ == "__main__":
     from http.server import ThreadingHTTPServer
     ThreadingHTTPServer.allow_reuse_address = True
     get_code_index()
+    _start_db_retention_janitor()
     _udp_collector = start_udp_log_server(LISTEN_HOST, LOG_UDP_PORT, LOG_UDP_FLUSH_SEC) if LOG_UDP_PORT > 0 else None
     server = ThreadingHTTPServer((LISTEN_HOST, LISTEN_PORT), GatewayHandler)
     print(f"HIOps Gateway V2.7 Enterprise (Laya System 1 + 7B Cached System 2 + Oracle CircuitBreaker + Zabbix Synergy) listening on {LISTEN_HOST}:{LISTEN_PORT} -> {UPSTREAM}", flush=True)
