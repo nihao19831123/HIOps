@@ -329,3 +329,38 @@ WHERE ie."EventId" = e."Id"
   AND e."Status" = 'Open'
   AND i."Severity" = 4
   AND i."Status" = 2;
+
+-- 11. 核心大表缺失性能索引补齐 (消除处理告警与查询列表时的全表顺序扫描超时)
+CREATE INDEX IF NOT EXISTS "IX_Incidents_Severity_StartedAt" ON public."Incidents" ("Severity", "StartedAt" DESC);
+CREATE INDEX IF NOT EXISTS "IX_Incidents_Status_StartedAt" ON public."Incidents" ("Status", "StartedAt" DESC);
+CREATE INDEX IF NOT EXISTS "IX_Incidents_RootAssetId_StartedAt" ON public."Incidents" ("RootAssetId", "StartedAt" DESC);
+CREATE INDEX IF NOT EXISTS "IX_NormalizedEvents_Timestamp" ON public."NormalizedEvents" ("Timestamp" DESC);
+CREATE INDEX IF NOT EXISTS "IX_NormalizedEvents_AssetId_Timestamp" ON public."NormalizedEvents" ("AssetId", "Timestamp" DESC);
+CREATE INDEX IF NOT EXISTS "IX_NormalizedEvents_Source_Status_Timestamp" ON public."NormalizedEvents" ("Source", "Status", "Timestamp" DESC);
+CREATE INDEX IF NOT EXISTS "IX_IncidentEvents_EventId" ON public."IncidentEvents" ("EventId");
+CREATE INDEX IF NOT EXISTS "IX_LogEntries_Source_Timestamp" ON public."LogEntries" ("Source", "Timestamp" DESC);
+CREATE INDEX IF NOT EXISTS "IX_ChangeLogs_AssetId_ChangedAt" ON public."ChangeLogs" ("AssetId", "ChangedAt" DESC);
+
+-- 12. 历史海量流水膨胀数据瘦身清理 (解决 AgentProcesses / AgentTcpConnections / LogEntries 千万级膨胀拖垮数据库)
+DELETE FROM public."AgentProcesses" p
+USING public."AgentHeartbeats" h
+WHERE p."HeartbeatId" = h."Id"
+  AND h."ReportedAt" < NOW() - INTERVAL '7 days';
+
+DELETE FROM public."AgentTcpConnections" c
+USING public."AgentHeartbeats" h
+WHERE c."HeartbeatId" = h."Id"
+  AND h."ReportedAt" < NOW() - INTERVAL '7 days';
+
+DELETE FROM public."AgentHeartbeats"
+WHERE "ReportedAt" < NOW() - INTERVAL '14 days';
+
+DELETE FROM public."LogEntries"
+WHERE "Timestamp" < NOW() - INTERVAL '30 days'
+  AND UPPER(COALESCE("Level", '')) IN ('INFO', 'DEBUG', 'TRACE');
+
+UPDATE public."Incidents"
+SET "Status" = 2,
+    "EndedAt" = COALESCE("EndedAt", NOW()),
+    "ResolvedReason" = COALESCE(NULLIF("ResolvedReason", ''), '告警风暴历史积压单自动清洗归档')
+WHERE "Title" LIKE '%XXK007%' AND "Status" IN (0, 1);

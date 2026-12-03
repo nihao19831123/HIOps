@@ -1701,7 +1701,7 @@ class GatewayHandler(http.server.BaseHTTPRequestHandler):
             headers[k] = v
         req = urllib.request.Request(url, data=body, headers=headers, method=self.command)
         try:
-            with urllib.request.urlopen(req, timeout=30) as resp:
+            with urllib.request.urlopen(req, timeout=60) as resp:
                 self.send_response(resp.status)
                 for k, v in resp.headers.items():
                     if k.lower() not in ["transfer-encoding", "content-length"]:
@@ -1830,6 +1830,53 @@ class GatewayHandler(http.server.BaseHTTPRequestHandler):
                 self._send_json(200, {"code": 200, "message": "Feedback recorded successfully", "is_accepted": is_accepted})
             except Exception as e:
                 print(f"[FEEDBACK ERROR] {e}", flush=True)
+                self._send_json(500, {"code": 500, "message": str(e)})
+        elif re.match(r"^/api/v1/incidents/([0-9a-fA-F-]{36})/(ack|resolve)(?:\?.*)?$", self.path):
+            # 毫秒级直写事故确认/结案，防止上游 .NET Resolve 同步触发 AnalyzeAsync + 7B LLM HTTP 导致前端 15s 超时
+            try:
+                m_inc = re.match(r"^/api/v1/incidents/([0-9a-fA-F-]{36})/(ack|resolve)(?:\?.*)?$", self.path)
+                inc_uuid = m_inc.group(1)
+                action = m_inc.group(2)
+                length = int(self.headers.get("Content-Length", 0))
+                body = self.rfile.read(length).decode("utf-8", errors="ignore") if length > 0 else ""
+                data = json.loads(body) if body else {}
+
+                if action == "ack":
+                    assignee = pg_esc((data.get("assignee") or "运维工程师")[:128])
+                    sql_act = f"""
+                    UPDATE public."Incidents"
+                    SET "Status" = CASE WHEN "Status" = 0 THEN 1 ELSE "Status" END,
+                        "Assignee" = COALESCE(NULLIF('{assignee}', ''), "Assignee")
+                    WHERE "Id" = '{pg_esc(inc_uuid)}'::uuid;
+                    """
+                else:
+                    rc_val = (data.get("rootCause") or "").strip()
+                    reason_val = (data.get("reason") or "").strip()
+                    rc_sql = f"'{pg_esc(rc_val)[:1000]}'" if rc_val else '"RootCause"'
+                    reason_sql = f"'{pg_esc(reason_val)[:500]}'" if reason_val else 'COALESCE("ResolvedReason", \'人工确认结案\')'
+                    sql_act = f"""
+                    UPDATE public."Incidents"
+                    SET "Status" = 2,
+                        "EndedAt" = COALESCE("EndedAt", NOW()),
+                        "RootCause" = {rc_sql},
+                        "ResolvedReason" = {reason_sql}
+                    WHERE "Id" = '{pg_esc(inc_uuid)}'::uuid;
+
+                    UPDATE public."NormalizedEvents" e
+                    SET "Status" = 'Resolved'
+                    FROM public."IncidentEvents" ie
+                    WHERE ie."EventId" = e."Id"
+                      AND ie."IncidentId" = '{pg_esc(inc_uuid)}'::uuid
+                      AND e."Status" IN ('Open', 'PROBLEM');
+                    """
+                res_act = run_psql(sql_act, timeout=8)
+                if res_act.returncode != 0:
+                    err_msg = res_act.stderr.decode("utf-8", errors="ignore").strip()
+                    self._send_json(500, {"code": 500, "message": err_msg or "Database update failed"})
+                else:
+                    self._send_json(200, {"code": 0, "data": {"ok": True, "incidentId": inc_uuid, "action": action}})
+            except Exception as e:
+                print(f"[INCIDENT ACTION ERROR] {e}", flush=True)
                 self._send_json(500, {"code": 500, "message": str(e)})
         else:
             self.proxy_request()

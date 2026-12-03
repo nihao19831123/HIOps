@@ -102,9 +102,22 @@ if [ -f "$PATCH_DIR/patch.sql" ]; then
 fi
 su - postgres -c "psql -d hiops" << 'EOF' >/dev/null 2>&1 || true
 CREATE INDEX IF NOT EXISTS idx_ah_distinct_fast ON "AgentHeartbeats" ("AgentId", "ReportedAt" DESC);
-UPDATE "Incidents" SET "Status" = 2 WHERE "Title" LIKE '%XXK007%' AND "Status" = 0;
+CREATE INDEX IF NOT EXISTS "IX_Incidents_Severity_StartedAt" ON public."Incidents" ("Severity", "StartedAt" DESC);
+CREATE INDEX IF NOT EXISTS "IX_Incidents_Status_StartedAt" ON public."Incidents" ("Status", "StartedAt" DESC);
+CREATE INDEX IF NOT EXISTS "IX_NormalizedEvents_Timestamp" ON public."NormalizedEvents" ("Timestamp" DESC);
+CREATE INDEX IF NOT EXISTS "IX_NormalizedEvents_AssetId_Timestamp" ON public."NormalizedEvents" ("AssetId", "Timestamp" DESC);
+CREATE INDEX IF NOT EXISTS "IX_IncidentEvents_EventId" ON public."IncidentEvents" ("EventId");
+UPDATE "Incidents" SET "Status" = 2, "EndedAt" = COALESCE("EndedAt", NOW()) WHERE "Title" LIKE '%XXK007%' AND "Status" IN (0, 1);
+VACUUM ANALYZE public."Incidents";
+VACUUM ANALYZE public."IncidentEvents";
+VACUUM ANALYZE public."NormalizedEvents";
+VACUUM ANALYZE public."AgentHeartbeats";
+VACUUM ANALYZE public."AgentProcesses";
+VACUUM ANALYZE public."AgentTcpConnections";
 EOF
-echo -e "${COLOR_GREEN}数据库高性能索引与告警风暴清洗已完成。${COLOR_RESET}"
+echo -e "${COLOR_GREEN}数据库高性能索引、历史流水瘦身与统计刷新已完成。${COLOR_RESET}"
+echo -e "  -> 当前核心表行数统计:"
+su - postgres -c "psql -d hiops -t -A -c \"SELECT 'Incidents=' || (SELECT count(*) FROM \\\"Incidents\\\") || ', NormalizedEvents=' || (SELECT count(*) FROM \\\"NormalizedEvents\\\") || ', AgentHeartbeats=' || (SELECT count(*) FROM \\\"AgentHeartbeats\\\") || ', AgentProcesses=' || (SELECT count(*) FROM \\\"AgentProcesses\\\") || ', LogEntries=' || (SELECT count(*) FROM \\\"LogEntries\\\");\"" 2>/dev/null || true
 
 # 5. 更新 Nginx 配置 (如存在)
 echo -e "\n${COLOR_CYAN}[5/6] 检查并重载反向代理配置...${COLOR_RESET}"
